@@ -2,4 +2,4 @@ package com.example.tama.auth.dto;
 
 import com.example.tama.user.dto.UserResponse;
 
-public record LoginResponse(UserResponse user) { }
+public record LoginResponse(String token, UserResponse user) { }

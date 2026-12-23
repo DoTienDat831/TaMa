@@ -1,59 +1,52 @@
-
-import type { Task } from '../hooks/useTasks'
+import { useState } from 'react'
+import type { ApiProject } from '../api/client'
+import type { Task, TaskFormPayload } from '../hooks/useTasks'
 import TaskList from '../components/TaskList'
-import { useTasksPage } from '../hooks/useTasksPage'
-import { useState, type FormEvent } from 'react'
-import { currentLocalDateTimeInputValue } from '../utils/dateTime'
+import TaskFormModal from '../components/TaskFormModal'
+import { useTasksPage, type PriorityFilter } from '../hooks/useTasksPage'
 import '../styles/tasks.css'
 
 type Props = {
   tasks: Task[]
+  projects: ApiProject[]
   search: string
+  compact?: boolean
   onToggleTask: (id: string) => void
   onDeleteTask: (id: string) => void | Promise<void>
-  onEditTask: (id: string, title: string, deadline: string) => boolean | Promise<boolean>
+  onEditTask: (id: string, payload: TaskFormPayload) => boolean | Promise<boolean>
   onAddTask: () => void
 }
 
 export default function TasksPage({
   tasks,
+  projects,
   search,
+  compact = false,
   onToggleTask,
   onDeleteTask,
   onEditTask,
   onAddTask,
 }: Props) {
-  const { filter, setFilter, visibleTasks } = useTasksPage(tasks, search)
+  const {
+    filter,
+    setFilter,
+    projectFilter,
+    setProjectFilter,
+    priorityFilter,
+    setPriorityFilter,
+    visibleTasks,
+  } = useTasksPage(tasks, search)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
-  const [editTitle, setEditTitle] = useState('')
-  const [editDeadline, setEditDeadline] = useState('')
 
-  const startEditing = (task: Task) => {
-    setEditingTask(task)
-    setEditTitle(task.title)
-    if (task.dueAt) {
-      const localDate = new Date(task.dueAt)
-      localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset())
-      setEditDeadline(localDate.toISOString().slice(0, 16))
-    } else {
-      setEditDeadline(currentLocalDateTimeInputValue())
-    }
-  }
-
-  const saveTask = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!editingTask) return
-    const saved = await onEditTask(editingTask.id, editTitle, editDeadline)
-    if (saved) setEditingTask(null)
-  }
+  const overdueCount = tasks.filter(task => task.isOverdue).length
+  const todayCount = tasks.filter(task => task.dueToday).length
+  const upcomingCount = tasks.filter(task => task.isUpcoming).length
 
   return (
     <section className="page-content tasks-page">
       <div className="page-header">
         <div>
-          <span className="eyebrow">YOUR WORKSPACE</span>
           <h1>Tasks</h1>
-          <p>Keep track of everything you need to get done.</p>
         </div>
 
         <button className="primary-button" onClick={onAddTask}>
@@ -73,6 +66,11 @@ export default function TasksPage({
         </div>
 
         <div>
+          <strong>{overdueCount}</strong>
+          <span>Overdue</span>
+        </div>
+
+        <div>
           <strong>{tasks.length}</strong>
           <span>Total tasks</span>
         </div>
@@ -81,11 +79,37 @@ export default function TasksPage({
       <section className="panel task-page-list">
         <div className="panel-heading">
           <div>
-            <h2>All tasks</h2>
+            <h2>{filter === 'All' ? 'All tasks' : `${filter} tasks`}</h2>
             <p>{visibleTasks.length} tasks in your list</p>
           </div>
 
-          <button className="calendar-switch">All projects⌄</button>
+          <div className="filter-selects">
+            <select
+              className="calendar-switch filter-select"
+              aria-label="Filter by project"
+              value={projectFilter}
+              onChange={event => setProjectFilter(event.target.value)}
+            >
+              <option value="ALL">All projects</option>
+              <option value="PERSONAL">Personal</option>
+              {projects.map(project => (
+                <option key={project.id} value={project.id}>{project.name}</option>
+              ))}
+            </select>
+
+            <select
+              className="calendar-switch filter-select"
+              aria-label="Filter by priority"
+              value={priorityFilter}
+              onChange={event => setPriorityFilter(event.target.value as PriorityFilter)}
+            >
+              <option value="ALL">All priorities</option>
+              <option value="URGENT">Urgent</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          </div>
         </div>
 
         <div className="task-tabs page-task-tabs">
@@ -93,21 +117,28 @@ export default function TasksPage({
             className={filter === 'All' ? 'selected' : ''}
             onClick={() => setFilter('All')}
           >
-            All tasks
+            All tasks <span>{tasks.length}</span>
           </button>
 
           <button
             className={filter === 'Today' ? 'selected' : ''}
             onClick={() => setFilter('Today')}
           >
-            Today
+            Today <span>{todayCount}</span>
           </button>
 
           <button
             className={filter === 'Upcoming' ? 'selected' : ''}
             onClick={() => setFilter('Upcoming')}
           >
-            Upcoming
+            Upcoming <span>{upcomingCount}</span>
+          </button>
+
+          <button
+            className={filter === 'Overdue' ? 'selected' : ''}
+            onClick={() => setFilter('Overdue')}
+          >
+            Overdue {overdueCount > 0 && <span className="overdue-count">{overdueCount}</span>}
           </button>
         </div>
 
@@ -115,24 +146,20 @@ export default function TasksPage({
           tasks={visibleTasks}
           onToggle={onToggleTask}
           onDelete={onDeleteTask}
-          onEdit={startEditing}
+          onEdit={setEditingTask}
           search={search}
+          compact={compact}
         />
       </section>
+
       {editingTask && (
-        <div className="modal-backdrop" onClick={() => setEditingTask(null)}>
-          <form className="add-modal" onSubmit={saveTask} onClick={event => event.stopPropagation()}>
-            <button type="button" className="modal-close" onClick={() => setEditingTask(null)}>×</button>
-            <span className="eyebrow">EDIT TASK</span>
-            <h2>Update task</h2>
-            <p>Change the task name or deadline.</p>
-            <label htmlFor="edit-task-title">Task name</label>
-            <input id="edit-task-title" value={editTitle} onChange={event => setEditTitle(event.target.value)} required />
-            <label htmlFor="edit-task-deadline">Deadline</label>
-            <input id="edit-task-deadline" type="datetime-local" value={editDeadline} onChange={event => setEditDeadline(event.target.value)} required />
-            <button className="primary-button" type="submit">Save changes <span>→</span></button>
-          </form>
-        </div>
+        <TaskFormModal
+          mode="edit"
+          projects={projects}
+          initialTask={editingTask}
+          onClose={() => setEditingTask(null)}
+          onSubmit={payload => onEditTask(editingTask.id, payload)}
+        />
       )}
     </section>
   )

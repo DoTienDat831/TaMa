@@ -7,11 +7,11 @@
 .settings-card h2 {
   font: 700 14px 'Manrope',sans-serif;
   color: #263a53;
-  margin: 0;
+  margin: 0 0 14px;
 }
 
 .settings-card>p {
-  font-size: 10px;
+  font-size: 12px;
   color: #91a0af;
   margin: 6px 0 17px;
 }
@@ -28,7 +28,7 @@
   width: 38px;
   height: 38px;
   flex-basis: 38px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .settings-profile>div:nth-child(2) {
@@ -39,12 +39,12 @@
 }
 
 .settings-profile strong,.setting-row strong {
-  font-size: 11px;
+  font-size: 12px;
   color: #455970;
 }
 
 .settings-profile span,.setting-row small {
-  font-size: 9px;
+  font-size: 11px;
   color: #94a1ae;
 }
 
@@ -92,4 +92,100 @@
 
 .setting-row input:checked:before {
   transform: translateX(14px);
+}
+
+.settings-signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid #f2d2d2;
+  border-radius: 7px;
+  background: #fff7f7;
+  color: #c83e3e;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-signout:hover {
+  background: #ffecec;
+  border-color: #e9b4b4;
+}
+
+.settings-avatar-lg {
+  width: 48px;
+  height: 48px;
+  flex-basis: 48px;
+  font-size: 14px;
+}
+
+.avatar-editor {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eef1f4;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sr-only-input {
+  display: none;
+}
+
+.avatar-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.avatar-action-btn,
+.avatar-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.avatar-remove-btn {
+  color: #c83e3e;
+  border-color: #f2d2d2;
+  background: #fff7f7;
+}
+
+.avatar-remove-btn:hover {
+  background: #ffecec;
+}
+
+.avatar-url-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.avatar-url-form input {
+  flex: 1;
+  min-width: 220px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid #dae2ec;
+  border-radius: 7px;
+  font-size: 12px;
+  color: #1c3049;
+  outline: none;
+}
+
+.avatar-url-form input:focus {
+  border-color: #2573db;
+  box-shadow: 0 0 0 3px #2573db1a;
+}
+
+.profile-success {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f8a5c;
 }

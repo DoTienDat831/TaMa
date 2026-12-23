@@ -9,4 +9,5 @@ import java.util.UUID;
 public record TaskResponse(UUID id, UUID workspaceId, UUID projectId, String projectName,
                            String title, String description, Instant dueAt, TaskStatus status,
                            TaskPriority priority, String color, UUID createdByUserId,
-                           UUID assigneeId, Instant completedAt, Instant createdAt, Instant updatedAt) { }
+                           UUID assigneeId, String assigneeName,
+                           Instant completedAt, Instant createdAt, Instant updatedAt) { }

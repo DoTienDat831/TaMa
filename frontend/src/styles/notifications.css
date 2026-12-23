@@ -1,0 +1,190 @@
+.notifications-panel {
+  padding: 20px;
+}
+
+.mark-all-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 12px;
+}
+
+.notification-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.notification-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid #edf0f4;
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.notification-card:hover {
+  border-color: #d7e4f5;
+  background: #fafcff;
+}
+
+.notification-card.is-unread {
+  background: #f4f8ff;
+  border-color: #cfe0fa;
+}
+
+.notification-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.notification-type-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.notification-type-badge.type-friend_request {
+  background: #1a73e8;
+}
+
+.notification-type-badge.type-friend_accepted {
+  background: #22a06b;
+}
+
+.notification-type-badge.type-new_message {
+  background: #7c5dfa;
+}
+
+.notification-type-badge.type-project_invite {
+  background: #d97706;
+}
+
+.notification-type-badge.type-project_accepted {
+  background: #22a06b;
+}
+
+.notification-type-badge.type-task_assigned {
+  background: #0284c7;
+}
+
+.notification-type-badge.type-project_message {
+  background: #7c5dfa;
+}
+
+.notification-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-title-row strong {
+  font-size: 13px;
+  color: #1c3049;
+}
+
+.notification-title-row time {
+  font-size: 12px;
+  color: #8b9aad;
+  flex-shrink: 0;
+}
+
+.notification-body p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #5b6d82;
+  line-height: 1.5;
+}
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.notif-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.notif-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.notif-btn-primary {
+  background: #176cdb;
+  color: #fff;
+}
+
+.notif-btn-primary:hover:not(:disabled) {
+  background: #105dc0;
+}
+
+.notif-btn-secondary {
+  background: #eaf3ff;
+  color: #1968d2;
+}
+
+.notif-btn-secondary:hover {
+  background: #dcebff;
+}
+
+.notif-btn-ghost {
+  background: #fff;
+  border-color: #dce4ee;
+  color: #5b6d82;
+}
+
+.notif-btn-ghost:hover:not(:disabled) {
+  background: #f5f7fa;
+  color: #c83e3e;
+  border-color: #f0c9c9;
+}
+
+.notif-status-tag {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1f8a5c;
+  background: #e9f8f1;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.notification-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #176cdb;
+  margin-top: 6px;
+  flex-shrink: 0;
+}

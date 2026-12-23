@@ -1,9 +1,12 @@
 package com.example.tama.project.controller;
 
+import com.example.tama.project.dto.AddProjectMemberRequest;
 import com.example.tama.project.dto.CreateProjectRequest;
+import com.example.tama.project.dto.ProjectMemberResponse;
 import com.example.tama.project.dto.ProjectResponse;
 import com.example.tama.project.dto.UpdateProjectRequest;
 import com.example.tama.project.service.ProjectService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,7 +31,7 @@ public class ProjectController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ProjectResponse create(@RequestBody CreateProjectRequest request) { return service.create(request); }
+    public ProjectResponse create(@Valid @RequestBody CreateProjectRequest request) { return service.create(request); }
 
     @GetMapping
     public List<ProjectResponse> findByWorkspace(@RequestParam UUID workspaceId) { return service.findByWorkspace(workspaceId); }
@@ -37,11 +40,44 @@ public class ProjectController {
     public ProjectResponse findById(@PathVariable UUID id) { return service.findById(id); }
 
     @PutMapping("/{id}")
-    public ProjectResponse update(@PathVariable UUID id, @RequestBody UpdateProjectRequest request) {
+    public ProjectResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateProjectRequest request) {
         return service.update(id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) { service.delete(id); }
+
+    @GetMapping("/{id}/members")
+    public List<ProjectMemberResponse> listMembers(@PathVariable UUID id) {
+        return service.listMembers(id);
+    }
+
+    @PostMapping("/{id}/members")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProjectMemberResponse addMember(@PathVariable UUID id, @Valid @RequestBody AddProjectMemberRequest request) {
+        return service.addMember(id, request.userId());
+    }
+
+    @DeleteMapping("/{id}/members/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeMember(@PathVariable UUID id, @PathVariable UUID userId) {
+        service.removeMember(id, userId);
+    }
+
+    @GetMapping("/invites")
+    public List<ProjectMemberResponse> listMyPendingInvites() {
+        return service.listMyPendingInvites();
+    }
+
+    @PostMapping("/invites/{inviteId}/accept")
+    public ProjectMemberResponse acceptInvite(@PathVariable UUID inviteId) {
+        return service.acceptInvite(inviteId);
+    }
+
+    @PostMapping("/invites/{inviteId}/decline")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void declineInvite(@PathVariable UUID inviteId) {
+        service.declineInvite(inviteId);
+    }
 }

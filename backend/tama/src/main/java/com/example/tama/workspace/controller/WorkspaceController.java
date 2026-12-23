@@ -3,6 +3,7 @@ package com.example.tama.workspace.controller;
 import com.example.tama.workspace.dto.CreateWorkspaceRequest;
 import com.example.tama.workspace.dto.WorkspaceResponse;
 import com.example.tama.workspace.service.WorkspaceService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,7 +27,7 @@ public class WorkspaceController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public WorkspaceResponse create(@RequestBody CreateWorkspaceRequest request) {
+    public WorkspaceResponse create(@Valid @RequestBody CreateWorkspaceRequest request) {
         return service.create(request);
     }
 

@@ -1,85 +1,501 @@
+import { useEffect, useMemo, useState } from 'react'
+import { CheckCircle2, FileText, LayoutList, MessageSquare, Plus, RotateCcw, Search, UserPlus, X } from 'lucide-react'
+import { apiGet, type ApiFriendship, type ApiProject, type ApiProjectMember, type ApiUser, type ApiUserSummary } from '../api/client'
+import type { Task, TaskFormPayload } from '../hooks/useTasks'
+import TaskList from '../components/TaskList'
+import TaskFormModal from '../components/TaskFormModal'
+import ConfirmDialog from '../components/ConfirmDialog'
+import ProjectDocumentsTab from '../components/ProjectDocumentsTab'
+import ProjectGroupChatTab from '../components/ProjectGroupChatTab'
+import UserAvatar from '../components/UserAvatar'
+import { useProjectPage } from '../hooks/useProjectPage'
+import { useProjectMembers } from '../hooks/useProjectMembers'
+import '../styles/tasks.css'
+import '../styles/project.css'
 
-import type { Task } from '../hooks/useTasks';
-
-import TaskList from '../components/TaskList';
-import { useProjectPage } from '../hooks/useProjectPage';
-
-import '../styles/tasks.css';
-
-// ==========================================
-// Types
-// ==========================================
+type ProjectTab = 'TASKS' | 'DOCUMENTS' | 'CHAT'
 
 type Props = {
-  name: string;
-  tasks: Task[];
-  onToggleTask: (id: string) => void;
-};
-
-// ==========================================
-// Project Page
-// ==========================================
+  project: ApiProject
+  projects: ApiProject[]
+  currentUser: ApiUser | null
+  tasks: Task[]
+  friends: ApiFriendship[]
+  search: string
+  compact?: boolean
+  onToggleTask: (id: string) => void
+  onDeleteTask: (id: string) => void | Promise<void>
+  onEditTask: (id: string, payload: TaskFormPayload) => boolean | Promise<boolean>
+  onAddTask: (defaultProjectId: string, defaultAssigneeId?: string | null) => void
+  onFinishProject: (projectId: string) => boolean | Promise<boolean>
+  onReopenProject: (projectId: string) => boolean | Promise<boolean>
+}
 
 export default function ProjectPage({
-  name,
+  project,
+  projects,
+  currentUser,
   tasks,
+  friends,
+  search,
+  compact = false,
   onToggleTask,
+  onDeleteTask,
+  onEditTask,
+  onAddTask,
+  onFinishProject,
+  onReopenProject,
 }: Props) {
-  // ----------------------------------------
-  // Hooks
-  // ----------------------------------------
+  const projectTasks = useProjectPage(project.id, tasks, search)
+  const { members, addMember, removeMember, busyId, error: memberError } = useProjectMembers(project.id)
 
-  const projectTasks = useProjectPage(name, tasks);
+  const [activeTab, setActiveTab] = useState<ProjectTab>('TASKS')
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('ALL')
+  const [editingTask, setEditingTask] = useState<Task | null>(null)
+  const [showAddMember, setShowAddMember] = useState(false)
+  const [confirmFinish, setConfirmFinish] = useState(false)
+  const [confirmReopen, setConfirmReopen] = useState(false)
+  const [removingMember, setRemovingMember] = useState<ApiProjectMember | null>(null)
+  const [memberSearch, setMemberSearch] = useState('')
+  const [searchResults, setSearchResults] = useState<ApiUserSummary[]>([])
+  const [searching, setSearching] = useState(false)
 
-  // ========================================
-  // Render
-  // ========================================
+  useEffect(() => {
+    if (!showAddMember) return
+    const trimmed = memberSearch.trim()
+    if (!trimmed) return
+    let active = true
+    const timer = window.setTimeout(() => {
+      setSearching(true)
+      const params = new URLSearchParams({ q: trimmed })
+      void apiGet<ApiUserSummary[]>(`/users/search?${params}`)
+        .then(rows => {
+          if (active) setSearchResults(rows)
+        })
+        .catch(() => {
+          if (active) setSearchResults([])
+        })
+        .finally(() => {
+          if (active) setSearching(false)
+        })
+    }, 220)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [showAddMember, memberSearch])
+
+  const acceptedMembers = useMemo(
+    () => members.filter(m => m.status === 'ACCEPTED'),
+    [members],
+  )
+  const memberById = useMemo(() => new Map(members.map(m => [m.userId, m])), [members])
+
+  const visibleTasks = useMemo(() => {
+    if (assigneeFilter === 'ALL') return projectTasks
+    if (assigneeFilter === 'UNASSIGNED') return projectTasks.filter(t => !t.assigneeId)
+    return projectTasks.filter(t => t.assigneeId === assigneeFilter)
+  }, [projectTasks, assigneeFilter])
+
+  const completedCount = projectTasks.filter(t => t.done).length
+  const openCount = projectTasks.length - completedCount
+  const unassignedCount = projectTasks.filter(t => !t.assigneeId).length
+  const isFinished = project.status === 'COMPLETED'
+
+  const friendCandidates = useMemo(
+    () => friends.map(f => f.peer).filter(peer => !memberById.has(peer.id)),
+    [friends, memberById],
+  )
+
+  const activeSearchResults = memberSearch.trim() ? searchResults : []
+
+  const handleAddMember = async (userId: string) => {
+    await addMember(userId)
+  }
 
   return (
-    <section className="page-content tasks-page">
-
-      {/* =====================================
-          Page Header
-      ====================================== */}
-
+    <section className="page-content tasks-page project-page">
       <div className="page-header">
         <div>
-          <span className="eyebrow">
-            PROJECT
-          </span>
+          <div className="project-title-row">
+            <h1>{project.name}</h1>
+            {isFinished && (
+              <span className="finished-status-pill">
+                <CheckCircle2 size={12} />
+                <span>Finished</span>
+              </span>
+            )}
+          </div>
+          {project.description && <p>{project.description}</p>}
+        </div>
 
-          <h1>{name}</h1>
-
-          <p>
-            Tasks and updates for this project.
-          </p>
+        <div className="project-header-actions">
+          {isFinished ? (
+            <button
+              type="button"
+              className="calendar-switch project-member-btn"
+              onClick={() => setConfirmReopen(true)}
+            >
+              <RotateCcw size={14} />
+              <span>Reopen project</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="calendar-switch project-finish-btn"
+                onClick={() => setConfirmFinish(true)}
+              >
+                <CheckCircle2 size={14} />
+                <span>Finish project</span>
+              </button>
+              <button
+                type="button"
+                className="calendar-switch project-member-btn"
+                onClick={() => { setMemberSearch(''); setShowAddMember(true) }}
+              >
+                <UserPlus size={14} />
+                <span>Add member</span>
+              </button>
+              <button
+                className="primary-button"
+                onClick={() => onAddTask(project.id, assigneeFilter !== 'ALL' && assigneeFilter !== 'UNASSIGNED' ? assigneeFilter : null)}
+              >
+                ＋ Add task
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* =====================================
-          Project Tasks
-      ====================================== */}
+      {memberError && <p className="api-error" role="alert">{memberError}</p>}
 
-      <section className="panel task-page-list">
+      <div className="task-summary">
+        <div>
+          <strong>{projectTasks.length}</strong>
+          <span>Total tasks</span>
+        </div>
+        <div>
+          <strong>{completedCount}</strong>
+          <span>Completed</span>
+        </div>
+        <div>
+          <strong>{unassignedCount}</strong>
+          <span>Unassigned</span>
+        </div>
+        <div>
+          <strong>{acceptedMembers.length}</strong>
+          <span>Members</span>
+        </div>
+      </div>
 
+      <div className="task-tabs page-task-tabs project-subtabs">
+        <button
+          type="button"
+          className={activeTab === 'TASKS' ? 'selected' : ''}
+          onClick={() => setActiveTab('TASKS')}
+        >
+          <LayoutList size={14} />
+          <span>Tasks</span>
+          <span>{projectTasks.length}</span>
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === 'DOCUMENTS' ? 'selected' : ''}
+          onClick={() => setActiveTab('DOCUMENTS')}
+        >
+          <FileText size={14} />
+          <span>Documents</span>
+        </button>
+
+        {acceptedMembers.length > 1 && (
+          <button
+            type="button"
+            className={activeTab === 'CHAT' ? 'selected' : ''}
+            onClick={() => setActiveTab('CHAT')}
+          >
+            <MessageSquare size={14} />
+            <span>Group Chat</span>
+            <span>{acceptedMembers.length}</span>
+          </button>
+        )}
+      </div>
+
+      {activeTab === 'DOCUMENTS' ? (
+        <ProjectDocumentsTab
+          projectId={project.id}
+          projectOwnerId={project.createdByUserId}
+          currentUser={currentUser}
+          readOnly={isFinished}
+        />
+      ) : activeTab === 'CHAT' && acceptedMembers.length > 1 && currentUser ? (
+        <ProjectGroupChatTab
+          projectId={project.id}
+          projectName={project.name}
+          memberCount={acceptedMembers.length}
+          currentUserId={currentUser.id}
+        />
+      ) : (
+        <>
+          <section className="panel project-members-panel">
         <div className="panel-heading">
           <div>
-            <h2>Project tasks</h2>
+            <h2>Team &amp; Assignments</h2>
+          </div>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => { setMemberSearch(''); setShowAddMember(true) }}
+          >
+            + Add member
+          </button>
+        </div>
 
-            <p>
-              {projectTasks.length} tasks
-            </p>
+        <div className="member-chips">
+          <button
+            type="button"
+            className={`member-chip ${assigneeFilter === 'ALL' ? 'is-selected' : ''}`}
+            onClick={() => setAssigneeFilter('ALL')}
+          >
+            <strong>All members</strong>
+            <span className="member-task-count">{projectTasks.length}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`member-chip ${assigneeFilter === 'UNASSIGNED' ? 'is-selected' : ''}`}
+            onClick={() => setAssigneeFilter('UNASSIGNED')}
+          >
+            <strong>Unassigned</strong>
+            <span className="member-task-count">{unassignedCount}</span>
+          </button>
+
+          {members.map(member => {
+            const isPending = member.status === 'PENDING'
+            const assignedCount = projectTasks.filter(t => t.assigneeId === member.userId).length
+            const isSelected = assigneeFilter === member.userId
+            return (
+              <div
+                key={member.userId}
+                className={`member-chip ${isSelected ? 'is-selected' : ''} ${isPending ? 'is-pending' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="member-chip-main"
+                  disabled={isPending}
+                  onClick={() => setAssigneeFilter(isSelected ? 'ALL' : member.userId)}
+                  title={`${member.fullName} (${member.email})`}
+                >
+                  <UserAvatar fullName={member.fullName} avatarUrl={member.avatarUrl} className="member-chip-avatar" />
+                  <span className="member-chip-name">
+                    <strong>{member.fullName}</strong>
+                    {member.role === 'OWNER' && <em className="member-role-tag">Owner</em>}
+                    {isPending && <em className="member-pending-tag">Invited</em>}
+                  </span>
+                  {!isPending && <span className="member-task-count">{assignedCount}</span>}
+                </button>
+
+                {!isPending && (
+                  <button
+                    type="button"
+                    className="member-chip-assign"
+                    title={`Assign a task to ${member.fullName}`}
+                    aria-label={`Assign task to ${member.fullName}`}
+                    onClick={() => onAddTask(project.id, member.userId)}
+                  >
+                    <Plus size={12} />
+                  </button>
+                )}
+
+                {member.role !== 'OWNER' && (
+                  <button
+                    type="button"
+                    className="member-chip-remove"
+                    title={isPending ? `Cancel invitation for ${member.fullName}` : `Remove ${member.fullName}`}
+                    aria-label={isPending ? `Cancel invitation for ${member.fullName}` : `Remove ${member.fullName} from project`}
+                    disabled={busyId === member.userId}
+                    onClick={() => setRemovingMember(member)}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="panel task-page-list project-tasks-panel">
+        <div className="panel-heading">
+          <div>
+            <h2>
+              {assigneeFilter === 'ALL'
+                ? 'Project tasks'
+                : assigneeFilter === 'UNASSIGNED'
+                  ? 'Unassigned tasks'
+                  : `Tasks for ${members.find(m => m.userId === assigneeFilter)?.fullName ?? 'member'}`}
+            </h2>
+            <p>{visibleTasks.length} {visibleTasks.length === 1 ? 'task' : 'tasks'}</p>
           </div>
         </div>
 
-        {/* Task List */}
         <TaskList
-          tasks={projectTasks}
+          tasks={visibleTasks}
           onToggle={onToggleTask}
+          onDelete={onDeleteTask}
+          onEdit={setEditingTask}
+          search={search}
+          compact={compact}
         />
-
       </section>
+        </>
+      )}
 
+      {editingTask && (
+        <TaskFormModal
+          mode="edit"
+          projects={projects}
+          initialTask={editingTask}
+          onClose={() => setEditingTask(null)}
+          onSubmit={payload => onEditTask(editingTask.id, payload)}
+        />
+      )}
+
+      {showAddMember && (
+        <div className="modal-backdrop" onClick={() => setShowAddMember(false)}>
+          <div className="add-modal add-member-modal" onClick={event => event.stopPropagation()}>
+            <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setShowAddMember(false)}>×</button>
+            <h2>Add member to {project.name}</h2>
+
+            <div className="member-search-box">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                autoFocus
+                placeholder="Search user by name or email..."
+                value={memberSearch}
+                onChange={event => setMemberSearch(event.target.value)}
+              />
+            </div>
+
+            {memberSearch.trim() ? (
+              <div className="member-picker-list">
+                {searching && <p className="member-picker-empty">Searching…</p>}
+                {!searching && activeSearchResults.length === 0 && (
+                  <p className="member-picker-empty">No matching users found.</p>
+                )}
+                {activeSearchResults.map(person => {
+                  const existing = memberById.get(person.id)
+                  return (
+                    <div key={person.id} className="member-picker-row">
+                      <UserAvatar fullName={person.fullName} avatarUrl={person.avatarUrl} className="chat-avatar" />
+                      <div className="member-picker-info">
+                        <strong>{person.fullName}</strong>
+                        <span>{person.email}</span>
+                      </div>
+                      {existing?.status === 'ACCEPTED' ? (
+                        <span className="friend-chip-label is-friend">Member</span>
+                      ) : existing?.status === 'PENDING' ? (
+                        <span className="friend-chip-label">Invited</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="friend-chip-btn is-accept"
+                          disabled={busyId === person.id}
+                          onClick={() => void handleAddMember(person.id)}
+                        >
+                          <UserPlus size={12} />
+                          <span>Invite</span>
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="member-picker-list">
+                {friendCandidates.length > 0 && (
+                  <div className="member-picker-heading">YOUR FRIENDS</div>
+                )}
+                {friendCandidates.length === 0 && (
+                  <p className="member-picker-empty">Type a name or email above to invite someone to this project.</p>
+                )}
+                {friendCandidates.map(person => (
+                  <div key={person.id} className="member-picker-row">
+                    <UserAvatar fullName={person.fullName} avatarUrl={person.avatarUrl} className="chat-avatar" />
+                    <div className="member-picker-info">
+                      <strong>{person.fullName}</strong>
+                      <span>{person.email}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="friend-chip-btn is-accept"
+                      disabled={busyId === person.id}
+                      onClick={() => void handleAddMember(person.id)}
+                    >
+                      <UserPlus size={12} />
+                      <span>Invite</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmFinish}
+        title={`Finish “${project.name}”?`}
+        message={
+          openCount > 0
+            ? `There ${openCount === 1 ? 'is still 1 incomplete task' : `are still ${openCount} incomplete tasks`}. Finishing will move this project to Finished Projects.`
+            : `All tasks in “${project.name}” are done! Move this project to Finished Projects?`
+        }
+        confirmLabel="Finish project"
+        tone="success"
+        onCancel={() => setConfirmFinish(false)}
+        onConfirm={async () => {
+          setConfirmFinish(false)
+          await onFinishProject(project.id)
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmReopen}
+        title={`Reopen “${project.name}”?`}
+        message="This project will be moved back to your active projects list."
+        confirmLabel="Reopen project"
+        tone="primary"
+        onCancel={() => setConfirmReopen(false)}
+        onConfirm={async () => {
+          setConfirmReopen(false)
+          await onReopenProject(project.id)
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(removingMember)}
+        title={removingMember?.status === 'PENDING' ? 'Cancel invitation?' : 'Remove member?'}
+        message={
+          removingMember
+            ? removingMember.status === 'PENDING'
+              ? `Cancel the pending invitation for ${removingMember.fullName}?`
+              : `Remove ${removingMember.fullName} from “${project.name}”?`
+            : ''
+        }
+        confirmLabel={removingMember?.status === 'PENDING' ? 'Cancel invite' : 'Remove'}
+        tone="danger"
+        onCancel={() => setRemovingMember(null)}
+        onConfirm={async () => {
+          if (removingMember) {
+            await removeMember(removingMember.userId)
+            if (assigneeFilter === removingMember.userId) setAssigneeFilter('ALL')
+          }
+          setRemovingMember(null)
+        }}
+      />
     </section>
-  );
+  )
 }

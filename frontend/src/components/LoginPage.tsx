@@ -1,32 +1,21 @@
-import type {
-  FormEvent,
-  Dispatch,
-  SetStateAction,
-} from 'react';
-
-// ==========================================
-// Types
-// ==========================================
+import { useState, type FormEvent, type Dispatch, type SetStateAction } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 
 type Props = {
-  email: string;
-  setEmail: Dispatch<SetStateAction<string>>;
-
-  password: string;
-  setPassword: Dispatch<SetStateAction<string>>;
-  fullName: string;
-  setFullName: Dispatch<SetStateAction<string>>;
-  isRegistering: boolean;
-  setIsRegistering: Dispatch<SetStateAction<boolean>>;
-  error: string;
-  isLoading: boolean;
-
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-};
-
-// ==========================================
-// Component
-// ==========================================
+  email: string
+  setEmail: Dispatch<SetStateAction<string>>
+  password: string
+  setPassword: Dispatch<SetStateAction<string>>
+  fullName: string
+  setFullName: Dispatch<SetStateAction<string>>
+  rememberMe: boolean
+  setRememberMe: Dispatch<SetStateAction<boolean>>
+  isRegistering: boolean
+  setIsRegistering: Dispatch<SetStateAction<boolean>>
+  error: string
+  isLoading: boolean
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}
 
 export default function LoginPage({
   email,
@@ -35,31 +24,27 @@ export default function LoginPage({
   setPassword,
   fullName,
   setFullName,
+  rememberMe,
+  setRememberMe,
   isRegistering,
   setIsRegistering,
   error,
   isLoading,
   onSubmit,
 }: Props) {
+  const [showPassword, setShowPassword] = useState(false)
+
   return (
     <main className="login-page">
-
-      {/* =====================================
-          Left Section: Login Illustration
-      ====================================== */}
-
       <div className="login-art">
         <div className="art-grid" />
 
         <div className="art-copy">
-
-          {/* Brand Logo */}
           <div className="brand brand-light">
             <span className="brand-mark">t</span>
-            <span>TaMa</span>
+            <span>Tama</span>
           </div>
 
-          {/* Introduction */}
           <h1>
             Make room for
             <br />
@@ -71,9 +56,7 @@ export default function LoginPage({
             in one calm, clear space.
           </p>
 
-          {/* Today's Focus Card */}
           <div className="art-card">
-
             <div className="art-card-top">
               <span className="art-dot" />
               TODAY'S FOCUS
@@ -83,7 +66,6 @@ export default function LoginPage({
             <div className="art-task-line wide" />
             <div className="art-task-line" />
 
-            {/* Progress Bar */}
             <div className="art-progress">
               <span />
             </div>
@@ -92,29 +74,20 @@ export default function LoginPage({
               <span>3 of 5 tasks complete</span>
               <span>60%</span>
             </div>
-
           </div>
         </div>
 
-        {/* Decorative Elements */}
         <div className="art-orb orb-one" />
         <div className="art-orb orb-two" />
       </div>
 
-      {/* =====================================
-          Right Section: Login Form
-      ====================================== */}
-
       <section className="login-panel">
         <div className="login-content">
-
-          {/* Brand Logo */}
           <div className="brand brand-dark">
             <span className="brand-mark">t</span>
             <span>Tama</span>
           </div>
 
-          {/* Login Heading */}
           <div className="login-heading">
             <span className="eyebrow">
               {isRegistering ? 'GET STARTED' : 'WELCOME BACK'}
@@ -123,107 +96,111 @@ export default function LoginPage({
             <h2>{isRegistering ? 'Create your account.' : 'Good to see you.'}</h2>
 
             <p>
-              {isRegistering ? 'Create an account to start organizing your work.' : 'Sign in to pick up where you left off.'}
+              {isRegistering
+                ? 'Create an account to start organizing your work.'
+                : 'Sign in to pick up where you left off.'}
             </p>
           </div>
 
-          {/* Login Form */}
-          <form
-            onSubmit={onSubmit}
-            className="login-form"
-          >
-
-            {isRegistering && <>
-              <label htmlFor="fullName">Full name</label>
-              <input id="fullName" autoComplete="name" value={fullName}
-                onChange={event => setFullName(event.target.value)} required />
-            </>}
-
-            {/* Email Field */}
-            <label htmlFor="email">
-              Email address
-            </label>
-
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-
-            {/* Password Field */}
-            <label htmlFor="password">
-              Password
-            </label>
-
-            <input
-              id="password"
-              type="password"
-              autoComplete={isRegistering ? 'new-password' : 'current-password'}
-              placeholder="Enter your password"
-              minLength={isRegistering ? 8 : undefined}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-
-            {/* Form Options */}
-            {!isRegistering && <div className="form-meta">
-
-              <label className="remember">
+          <form onSubmit={onSubmit} className="login-form">
+            {isRegistering && (
+              <div className="login-field">
+                <label htmlFor="fullName">Full name</label>
                 <input
-                  type="checkbox"
-                  defaultChecked
+                  id="fullName"
+                  autoComplete="name"
+                  placeholder="e.g. Alex Nguyen"
+                  value={fullName}
+                  onChange={event => setFullName(event.target.value)}
+                  required
                 />
+              </div>
+            )}
 
-                <span>Remember me</span>
-              </label>
+            <div className="login-field">
+              <label htmlFor="email">Email address</label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={event => setEmail(event.target.value)}
+                required
+              />
+            </div>
 
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setIsRegistering(false)}
-              >
-                Forgot password?
-              </button>
+            <div className="login-field">
+              <label htmlFor="password">Password</label>
+              <div className="password-input-wrap">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                  placeholder={isRegistering ? 'At least 8 characters' : 'Enter your password'}
+                  minLength={isRegistering ? 8 : undefined}
+                  value={password}
+                  onChange={event => setPassword(event.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(value => !value)}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+              {isRegistering && (
+                <span className="field-hint">Use at least 8 characters.</span>
+              )}
+            </div>
 
-            </div>}
+            {!isRegistering && (
+              <div className="form-meta">
+                <label className="remember">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={event => setRememberMe(event.target.checked)}
+                  />
+                  <span>Remember me</span>
+                </label>
+              </div>
+            )}
 
             {error && <p className="form-error" role="alert">{error}</p>}
 
-            {/* Submit Button */}
             <button
               type="submit"
-              className="primary-button"
+              className="primary-button login-submit"
+              disabled={isLoading}
             >
               {isLoading ? 'Please wait…' : isRegistering ? 'Create account' : 'Sign in'}
               <span>→</span>
             </button>
-
           </form>
 
-          {/* Additional Information */}
           <p className="login-foot">
-            {isRegistering ? 'Already have an account? ' : 'New to Tandem? '}
-            <button type="button" className="text-button" onClick={() => setIsRegistering(value => !value)}>
+            {isRegistering ? 'Already have an account? ' : 'New to Tama? '}
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setIsRegistering(value => !value)}
+            >
               {isRegistering ? 'Sign in' : 'Create account'}
             </button>
           </p>
 
-          {/* Legal Information */}
           <div className="login-legal">
-            © 2024 Tandem ·{' '}
+            © 2026 Tama ·{' '}
             <a href="#privacy">Privacy</a>
             {' · '}
             <a href="#terms">Terms</a>
           </div>
-
         </div>
       </section>
-
     </main>
-  );
+  )
 }

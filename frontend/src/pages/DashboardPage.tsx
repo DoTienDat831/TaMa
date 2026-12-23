@@ -1,49 +1,84 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { CalendarDays, Check, ChartColumn, LayoutDashboard } from 'lucide-react'
-import type { ApiCalendarEvent } from '../api/client'
+import type { ApiCalendarEvent, ApiProject } from '../api/client'
 import type { DashboardSummary } from '../hooks/useDashboardSummary'
 import type { useSchedule } from '../hooks/useSchedule'
-import type { Task } from '../hooks/useTasks'
+import type { Task, TaskFormPayload } from '../hooks/useTasks'
+import type { PriorityFilter, TaskTimeFilter } from '../hooks/useTasksPage'
 import TaskList from '../components/TaskList'
-import { useDashboard } from '../hooks/useDashboard'
-import { currentLocalDateTimeInputValue } from '../utils/dateTime'
+import TaskFormModal from '../components/TaskFormModal'
 import '../styles/dashboard.css'
 
 type Props = {
   tasks: Task[]
   filteredTasks: Task[]
+  projects: ApiProject[]
   completedCount: number
   summary: DashboardSummary | null
   schedule: ReturnType<typeof useSchedule>
   search: string
   userName: string
+  compact?: boolean
   onToggleTask: (id: string) => void
-  onAddTask: (title: string, deadline: string) => void | Promise<void>
+  onDeleteTask: (id: string) => void | Promise<void>
+  onEditTask: (id: string, payload: TaskFormPayload) => boolean | Promise<boolean>
+  onAddTask: () => void
   onViewTasks: () => void
   onViewSchedule: () => void
 }
 
-export default function DashboardPage({ tasks, filteredTasks, completedCount, summary, schedule, search, userName,
-  onToggleTask, onAddTask, onViewTasks, onViewSchedule }: Props) {
-  const { showAddTask, openAddTask, closeAddTask } = useDashboard()
-  const [title, setTitle] = useState('')
-  const [deadline, setDeadline] = useState(currentLocalDateTimeInputValue)
-  const todayLabel = new Date().toLocaleDateString(undefined, {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
-  }).toUpperCase()
+export default function DashboardPage({
+  tasks,
+  filteredTasks,
+  projects,
+  completedCount,
+  summary,
+  schedule,
+  search,
+  userName,
+  compact = false,
+  onToggleTask,
+  onDeleteTask,
+  onEditTask,
+  onAddTask,
+  onViewTasks,
+  onViewSchedule,
+}: Props) {
+  const [tab, setTab] = useState<TaskTimeFilter>('All')
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('ALL')
+  const [editingTask, setEditingTask] = useState<Task | null>(null)
+  const [todayLabel] = useState(() =>
+    new Date().toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).toUpperCase(),
+  )
+
   const totalTasks = summary?.totalTasks ?? tasks.length
   const doneTasks = summary?.completedTasks ?? completedCount
-  const upcomingTasks = summary?.tasksDueInRange ?? tasks.filter(task => !task.done && !task.dueToday).length
+  const upcomingTasks = summary?.tasksDueInRange ?? tasks.filter(task => !task.done && task.isUpcoming).length
+  const todayCount = tasks.filter(task => task.dueToday).length
+  const upcomingCount = tasks.filter(task => task.isUpcoming).length
+  const overdueCount = tasks.filter(task => task.isOverdue).length
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const taskTitle = title.trim()
-    if (!taskTitle) return
-    if (!deadline) return
-    void onAddTask(taskTitle, deadline)
-    setTitle('')
-    setDeadline(currentLocalDateTimeInputValue())
-    closeAddTask()
+  const visibleTasks = useMemo(() => {
+    return filteredTasks.filter(task => {
+      const matchesTab =
+        tab === 'All' ||
+        (tab === 'Today' && task.dueToday) ||
+        (tab === 'Upcoming' && task.isUpcoming) ||
+        (tab === 'Overdue' && task.isOverdue)
+      const matchesPriority = priorityFilter === 'ALL' || task.priority === priorityFilter
+      return matchesTab && matchesPriority
+    })
+  }, [filteredTasks, tab, priorityFilter])
+
+  const cyclePriorityFilter = () => {
+    const order: PriorityFilter[] = ['ALL', 'URGENT', 'HIGH', 'MEDIUM', 'LOW']
+    const nextIndex = (order.indexOf(priorityFilter) + 1) % order.length
+    setPriorityFilter(order[nextIndex])
   }
 
   return (
@@ -54,7 +89,7 @@ export default function DashboardPage({ tasks, filteredTasks, completedCount, su
           <h1>Good morning, {userName.split(' ')[0] || 'there'}<span className="wave">✦</span></h1>
           <p>Here's what's happening with your work today.</p>
         </div>
-        <button className="primary-button" onClick={openAddTask}>＋ Add task</button>
+        <button className="primary-button" onClick={onAddTask}>＋ Add task</button>
       </div>
 
       <section className="stat-grid">
@@ -71,40 +106,62 @@ export default function DashboardPage({ tasks, filteredTasks, completedCount, su
               <h2>My tasks</h2>
               <p>You have <strong>{tasks.filter(task => !task.done).length} tasks</strong> to complete</p>
             </div>
-            <button className="more-button" aria-label="More task options">···</button>
+            <button
+              className="more-button"
+              aria-label="Open all tasks"
+              title="Open all tasks"
+              onClick={onViewTasks}
+            >
+              ···
+            </button>
           </div>
           <div className="task-tabs">
-            <button className="selected">All tasks <span>{tasks.length}</span></button>
-            <button>Today <span>{tasks.filter(task => task.dueToday).length}</span></button>
-            <button>Upcoming</button>
-            <button className="filter-button">☷ <span>Filter</span></button>
+            <button className={tab === 'All' ? 'selected' : ''} onClick={() => setTab('All')}>
+              All tasks <span>{tasks.length}</span>
+            </button>
+            <button className={tab === 'Today' ? 'selected' : ''} onClick={() => setTab('Today')}>
+              Today <span>{todayCount}</span>
+            </button>
+            <button className={tab === 'Upcoming' ? 'selected' : ''} onClick={() => setTab('Upcoming')}>
+              Upcoming <span>{upcomingCount}</span>
+            </button>
+            <button className={tab === 'Overdue' ? 'selected' : ''} onClick={() => setTab('Overdue')}>
+              Overdue {overdueCount > 0 && <span className="overdue-count">{overdueCount}</span>}
+            </button>
+            <button
+              className={`filter-button ${priorityFilter !== 'ALL' ? 'is-filtered' : ''}`}
+              onClick={cyclePriorityFilter}
+              title="Cycle priority filter"
+            >
+              ☷ <span>{priorityFilter === 'ALL' ? 'Filter' : priorityFilter}</span>
+            </button>
           </div>
-          <TaskList tasks={filteredTasks} onToggle={onToggleTask} onViewAll={onViewTasks} search={search} />
+          <TaskList
+            tasks={visibleTasks}
+            onToggle={onToggleTask}
+            onDelete={onDeleteTask}
+            onEdit={setEditingTask}
+            onViewAll={onViewTasks}
+            search={search}
+            compact={compact}
+          />
         </section>
         <AgendaCard schedule={schedule} onViewSchedule={onViewSchedule} />
       </div>
 
       <footer className="dashboard-footer">
         <span>Made for focused work <b>✦</b></span>
-        <span>Need a hand? <a href="#help">Visit our help center</a></span>
+        <span>Tama Workspace</span>
       </footer>
 
-      {showAddTask && (
-        <div className="modal-backdrop" onClick={closeAddTask}>
-          <form className="add-modal" onSubmit={submit} onClick={event => event.stopPropagation()}>
-            <button type="button" className="modal-close" onClick={closeAddTask}>×</button>
-            <span className="eyebrow">NEW TASK</span>
-            <h2>What needs to get done?</h2>
-            <p>Add a task and choose its deadline.</p>
-            <label htmlFor="dashboard-task-title">Task name</label>
-            <input id="dashboard-task-title" autoFocus placeholder="e.g. Prepare project update" value={title}
-              onChange={event => setTitle(event.target.value)} required />
-            <label htmlFor="dashboard-task-deadline">Deadline</label>
-            <input id="dashboard-task-deadline" type="datetime-local" value={deadline}
-              onChange={event => setDeadline(event.target.value)} required />
-            <button className="primary-button" type="submit">Create task <span>→</span></button>
-          </form>
-        </div>
+      {editingTask && (
+        <TaskFormModal
+          mode="edit"
+          projects={projects}
+          initialTask={editingTask}
+          onClose={() => setEditingTask(null)}
+          onSubmit={payload => onEditTask(editingTask.id, payload)}
+        />
       )}
     </div>
   )
@@ -138,7 +195,13 @@ function AgendaCard({ schedule, onViewSchedule }: {
           <h2>Today's agenda</h2>
           <p>{schedule.selectedDate.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
         </div>
-        <button className="calendar-switch">{schedule.weekStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}⌄</button>
+        <button
+          className="calendar-switch"
+          onClick={schedule.goToToday}
+          title="Jump to today"
+        >
+          {schedule.weekStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+        </button>
       </div>
       <div className="week-strip">
         {schedule.days.map(day => {

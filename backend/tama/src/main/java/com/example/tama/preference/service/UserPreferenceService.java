@@ -6,6 +6,8 @@ import com.example.tama.entity.UserPreference;
 import com.example.tama.preference.dto.UpdatePreferenceRequest;
 import com.example.tama.preference.dto.UserPreferenceResponse;
 import com.example.tama.preference.repository.UserPreferenceRepository;
+import com.example.tama.security.SecurityUtils;
+import com.example.tama.security.WorkspaceAccessGuard;
 import com.example.tama.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,14 +18,17 @@ import java.util.UUID;
 public class UserPreferenceService {
     private final UserPreferenceRepository preferences;
     private final UserRepository users;
+    private final WorkspaceAccessGuard accessGuard;
 
-    public UserPreferenceService(UserPreferenceRepository preferences, UserRepository users) {
+    public UserPreferenceService(UserPreferenceRepository preferences, UserRepository users, WorkspaceAccessGuard accessGuard) {
         this.preferences = preferences;
         this.users = users;
+        this.accessGuard = accessGuard;
     }
 
     @Transactional
     public UserPreferenceResponse get(UUID userId) {
+        accessGuard.requireSelf(userId, SecurityUtils.currentUserId());
         User user = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
         UserPreference preference = preferences.findByUserId(userId).orElseGet(() -> {
             UserPreference defaults = new UserPreference();
@@ -35,6 +40,7 @@ public class UserPreferenceService {
 
     @Transactional
     public UserPreferenceResponse save(UUID userId, UpdatePreferenceRequest request) {
+        accessGuard.requireSelf(userId, SecurityUtils.currentUserId());
         User user = users.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
         UserPreference preference = preferences.findByUserId(userId).orElseGet(() -> {
             UserPreference created = new UserPreference();

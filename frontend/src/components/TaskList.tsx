@@ -1,22 +1,24 @@
-
-import type { Task } from '../hooks/useTasks';
-
-// ==========================================
-// Types
-// ==========================================
+import { useState } from 'react'
+import type { Task } from '../hooks/useTasks'
+import { getUserInitials } from '../utils/dateTime'
+import ConfirmDialog from './ConfirmDialog'
 
 type Props = {
-  tasks: Task[];
-  onToggle: (id: string) => void;
-  onDelete?: (id: string) => void | Promise<void>;
-  onEdit?: (task: Task) => void;
-  onViewAll?: () => void;
-  search?: string;
-};
+  tasks: Task[]
+  onToggle: (id: string) => void
+  onDelete?: (id: string) => void | Promise<void>
+  onEdit?: (task: Task) => void
+  onViewAll?: () => void
+  search?: string
+  compact?: boolean
+}
 
-// ==========================================
-// Component
-// ==========================================
+const PRIORITY_LABELS: Record<Task['priority'], string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  URGENT: 'Urgent',
+}
 
 export default function TaskList({
   tasks,
@@ -25,57 +27,65 @@ export default function TaskList({
   onEdit,
   onViewAll,
   search = '',
+  compact = false,
 }: Props) {
+  const [deletingTask, setDeletingTask] = useState<Task | null>(null)
+
   return (
     <>
-      {/* =====================================
-          Task List
-      ====================================== */}
-
-      <div className="task-list">
-
+      <div className={`task-list ${compact ? 'is-compact' : ''}`}>
         {tasks.map((task) => {
-          const isDone = task.done;
-          const isDueToday = task.dueToday;
+          const isDone = task.done
+          const isDueToday = task.dueToday
+          const isOverdue = task.isOverdue
 
           return (
             <div
               key={task.id}
               className={`task-row ${isDone ? 'task-done' : ''}`}
             >
-              {/* Task Checkbox */}
               <button
                 className={`task-check ${isDone ? 'checked' : ''}`}
-                aria-label={
-                  isDone
-                    ? 'Mark incomplete'
-                    : 'Mark complete'
-                }
+                aria-label={isDone ? 'Mark incomplete' : 'Mark complete'}
                 onClick={() => onToggle(task.id)}
               >
                 {isDone && '✓'}
               </button>
 
-              {/* Task Information */}
               <div className="task-copy">
-                <strong>{task.title}</strong>
+                <div className="task-title-line">
+                  <strong>{task.title}</strong>
+                  <span className={`priority-badge priority-${task.priority.toLowerCase()}`}>
+                    {PRIORITY_LABELS[task.priority]}
+                  </span>
+                </div>
 
-                <span>
-                  <i className={`project-dot ${task.color}`} />
-                  {task.project}
+                {!compact && task.description && (
+                  <p className="task-description">{task.description}</p>
+                )}
+
+                <span className="task-meta-line">
+                  <span className="task-project-tag">
+                    <i className={`project-dot ${task.color}`} />
+                    {task.project}
+                  </span>
+                  {task.assigneeName && (
+                    <span className="task-assignee-chip" title={`Assigned to ${task.assigneeName}`}>
+                      <span className="assignee-mini-avatar">{getUserInitials(task.assigneeName)}</span>
+                      {task.assigneeName}
+                    </span>
+                  )}
                 </span>
               </div>
 
-              {/* Due Date */}
               <span
-                className={`due-pill ${isDueToday ? 'due-today' : ''}`}
+                className={`due-pill ${isOverdue ? 'due-overdue' : isDueToday ? 'due-today' : ''}`}
               >
-                {isDueToday ? '◷' : '○'}
+                {isOverdue ? '!' : isDueToday ? '◷' : '○'}
                 &nbsp;
                 {task.due}
               </span>
 
-              {/* Task Options */}
               {(onEdit || onDelete) && (
                 <div className="task-row-actions">
                   {onEdit && (
@@ -93,9 +103,7 @@ export default function TaskList({
                       className="row-more task-delete"
                       aria-label={`Delete task ${task.title}`}
                       title="Delete task"
-                      onClick={() => {
-                        if (window.confirm(`Delete “${task.title}”?`)) void onDelete(task.id)
-                      }}
+                      onClick={() => setDeletingTask(task)}
                     >
                       ×
                     </button>
@@ -103,33 +111,39 @@ export default function TaskList({
                 </div>
               )}
             </div>
-          );
+          )
         })}
 
-        {/* Empty State */}
         {tasks.length === 0 && (
           <div className="empty-tasks">
             {search
               ? `No tasks match “${search}”.`
-              : 'No tasks yet. Add your first task to get started.'}
+              : 'No tasks match the current filter.'}
           </div>
         )}
-
       </div>
 
-      {/* =====================================
-          View All Tasks
-      ====================================== */}
-
       {onViewAll && (
-        <button
-          className="view-all"
-          onClick={onViewAll}
-        >
+        <button className="view-all" onClick={onViewAll}>
           View all tasks
           <span>→</span>
         </button>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deletingTask)}
+        title="Delete task?"
+        message={deletingTask ? `Are you sure you want to delete “${deletingTask.title}”? This action cannot be undone.` : ''}
+        confirmLabel="Delete"
+        tone="danger"
+        onCancel={() => setDeletingTask(null)}
+        onConfirm={async () => {
+          if (deletingTask && onDelete) {
+            await onDelete(deletingTask.id)
+          }
+          setDeletingTask(null)
+        }}
+      />
     </>
-  );
+  )
 }

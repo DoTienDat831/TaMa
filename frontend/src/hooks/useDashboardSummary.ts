@@ -12,10 +12,7 @@ export function useDashboardSummary(workspaceId: string | null, refreshKey: stri
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
 
   useEffect(() => {
-    if (!workspaceId) {
-      setSummary(null)
-      return
-    }
+    if (!workspaceId) return
     const from = new Date()
     from.setHours(0, 0, 0, 0)
     const to = new Date(from)
@@ -30,5 +27,5 @@ export function useDashboardSummary(workspaceId: string | null, refreshKey: stri
     return () => { active = false }
   }, [workspaceId, refreshKey])
 
-  return summary
+  return workspaceId ? summary : null
 }

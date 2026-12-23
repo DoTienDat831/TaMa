@@ -3,6 +3,7 @@ package com.example.tama.schedule.controller;
 import com.example.tama.schedule.dto.CalendarEventRequest;
 import com.example.tama.schedule.dto.CalendarEventResponse;
 import com.example.tama.schedule.service.CalendarEventService;
+import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,7 +30,7 @@ public class CalendarEventController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public CalendarEventResponse create(@RequestBody CalendarEventRequest request) { return service.create(request); }
+    public CalendarEventResponse create(@Valid @RequestBody CalendarEventRequest request) { return service.create(request); }
 
     @GetMapping
     public List<CalendarEventResponse> findByRange(@RequestParam UUID workspaceId,
@@ -39,7 +40,7 @@ public class CalendarEventController {
     }
 
     @PutMapping("/{id}")
-    public CalendarEventResponse update(@PathVariable UUID id, @RequestBody CalendarEventRequest request) {
+    public CalendarEventResponse update(@PathVariable UUID id, @Valid @RequestBody CalendarEventRequest request) {
         return service.update(id, request);
     }
 

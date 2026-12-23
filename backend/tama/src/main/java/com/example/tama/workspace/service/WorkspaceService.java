@@ -6,6 +6,8 @@ import com.example.tama.entity.User;
 import com.example.tama.entity.Workspace;
 import com.example.tama.entity.WorkspaceMember;
 import com.example.tama.entity.WorkspaceRole;
+import com.example.tama.security.SecurityUtils;
+import com.example.tama.security.WorkspaceAccessGuard;
 import com.example.tama.user.repository.UserRepository;
 import com.example.tama.workspace.dto.CreateWorkspaceRequest;
 import com.example.tama.workspace.dto.WorkspaceResponse;
@@ -22,13 +24,16 @@ public class WorkspaceService {
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMemberRepository memberRepository;
     private final UserRepository userRepository;
+    private final WorkspaceAccessGuard accessGuard;
 
     public WorkspaceService(WorkspaceRepository workspaceRepository,
                             WorkspaceMemberRepository memberRepository,
-                            UserRepository userRepository) {
+                            UserRepository userRepository,
+                            WorkspaceAccessGuard accessGuard) {
         this.workspaceRepository = workspaceRepository;
         this.memberRepository = memberRepository;
         this.userRepository = userRepository;
+        this.accessGuard = accessGuard;
     }
 
     @Transactional
@@ -36,8 +41,9 @@ public class WorkspaceService {
         if (request.name() == null || request.name().isBlank()) {
             throw new BadRequestException("Workspace name is required");
         }
-        User owner = userRepository.findById(request.createdByUserId())
-                .orElseThrow(() -> new ResourceNotFoundException("User", request.createdByUserId()));
+        UUID currentUserId = SecurityUtils.currentUserId();
+        User owner = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", currentUserId));
         Workspace workspace = new Workspace();
         workspace.setName(request.name().trim());
         workspace.setCreatedBy(owner);
@@ -53,6 +59,7 @@ public class WorkspaceService {
 
     @Transactional(readOnly = true)
     public List<WorkspaceResponse> findForUser(UUID userId) {
+        accessGuard.requireSelf(userId, SecurityUtils.currentUserId());
         return workspaceRepository.findAllForUser(userId).stream()
                 .map(WorkspaceService::toResponse).toList();
     }

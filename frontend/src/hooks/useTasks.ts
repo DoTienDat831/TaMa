@@ -1,27 +1,75 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, type ApiProject, type ApiTask } from '../api/client'
 
-export type Task = { id: string; title: string; project: string; due: string; dueAt: string | null; dueToday: boolean; color: string; done: boolean }
+export type TaskPriority = ApiTask['priority']
+
+export type Task = {
+  id: string
+  title: string
+  description: string | null
+  projectId: string | null
+  project: string
+  assigneeId: string | null
+  assigneeName: string | null
+  priority: TaskPriority
+  due: string
+  dueAt: string | null
+  dueToday: boolean
+  isOverdue: boolean
+  isUpcoming: boolean
+  color: string
+  done: boolean
+}
+
+export type TaskFormPayload = {
+  title: string
+  deadline: string
+  description: string
+  priority: TaskPriority
+  projectId: string | null
+  assigneeId: string | null
+}
+
+function startOfLocalDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+}
 
 function toTask(task: ApiTask): Task {
   const dueDate = task.dueAt ? new Date(task.dueAt) : null
-  const today = new Date()
-  const tomorrow = new Date()
-  tomorrow.setDate(today.getDate() + 1)
-  const sameDate = (left: Date, right: Date) => left.toDateString() === right.toDateString()
+  const now = new Date()
+  const todayStart = startOfLocalDay(now)
+  const dueDayStart = dueDate ? startOfLocalDay(dueDate) : null
+  const done = task.status === 'DONE'
+  const dueToday = dueDayStart !== null && dueDayStart === todayStart
+  const isOverdue = !done && dueDate !== null && dueDate.getTime() < now.getTime()
+  const isUpcoming = dueDayStart !== null && dueDayStart > todayStart
+
   const due = dueDate
-    ? new Intl.DateTimeFormat(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(dueDate)
+    ? new Intl.DateTimeFormat(undefined, {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(dueDate)
     : 'No deadline'
 
   return {
     id: task.id,
     title: task.title,
+    description: task.description,
+    projectId: task.projectId,
     project: task.projectName ?? 'Personal',
+    assigneeId: task.assigneeId,
+    assigneeName: task.assigneeName,
+    priority: task.priority ?? 'MEDIUM',
     due,
     dueAt: task.dueAt,
-    dueToday: dueDate ? sameDate(dueDate, today) : false,
+    dueToday,
+    isOverdue,
+    isUpcoming,
     color: task.color || 'blue',
-    done: task.status === 'DONE',
+    done,
   }
 }
 
@@ -29,17 +77,11 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [projects, setProjects] = useState<ApiProject[]>([])
   const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   const loadData = useCallback(async () => {
-    if (!workspaceId) {
-      setTasks([])
-      setProjects([])
-      return
-    }
-    setLoading(true)
-    setError('')
+    if (!workspaceId) return
     try {
       const [taskRows, projectRows] = await Promise.all([
         apiGet<ApiTask[]>(`/tasks?workspaceId=${workspaceId}`),
@@ -47,32 +89,71 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
       ])
       setTasks(taskRows.map(toTask))
       setProjects(projectRows)
+      setError('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load workspace data')
     } finally {
-      setLoading(false)
+      setLoadedWorkspaceId(workspaceId)
     }
   }, [workspaceId])
 
-  useEffect(() => { void loadData() }, [loadData, userId])
+  useEffect(() => {
+    if (!workspaceId) return
+    let active = true
+    void Promise.all([
+      apiGet<ApiTask[]>(`/tasks?workspaceId=${workspaceId}`),
+      apiGet<ApiProject[]>(`/projects?workspaceId=${workspaceId}`),
+    ])
+      .then(([taskRows, projectRows]) => {
+        if (!active) return
+        setTasks(taskRows.map(toTask))
+        setProjects(projectRows)
+        setError('')
+      })
+      .catch(cause => {
+        if (!active) return
+        setError(cause instanceof Error ? cause.message : 'Unable to load workspace data')
+      })
+      .finally(() => {
+        if (active) setLoadedWorkspaceId(workspaceId)
+      })
+    return () => { active = false }
+  }, [workspaceId, userId])
 
-  const filteredTasks = useMemo(() => tasks.filter(task => task.title.toLowerCase().includes(search.toLowerCase())), [tasks, search])
-  const completedCount = tasks.filter(task => task.done).length
+  const activeTasks = useMemo(() => (workspaceId ? tasks : []), [workspaceId, tasks])
+  const activeProjects = useMemo(() => (workspaceId ? projects : []), [workspaceId, projects])
+  const loading = Boolean(workspaceId && loadedWorkspaceId !== workspaceId)
 
-  const addTask = async (title: string, deadline: string) => {
-    if (!title.trim() || !deadline || !userId || !workspaceId) return
+  const filteredTasks = useMemo(
+    () => activeTasks.filter(task =>
+      task.title.toLowerCase().includes(search.toLowerCase()) ||
+      (task.description ?? '').toLowerCase().includes(search.toLowerCase()) ||
+      task.project.toLowerCase().includes(search.toLowerCase())
+    ),
+    [activeTasks, search],
+  )
+  const completedCount = activeTasks.filter(task => task.done).length
+
+  const addTask = async (payload: TaskFormPayload) => {
+    if (!payload.title.trim() || !payload.deadline || !userId || !workspaceId) return false
     try {
       const saved = await apiPost<ApiTask>('/tasks', {
-        title: title.trim(),
+        title: payload.title.trim(),
+        description: payload.description.trim() || null,
         workspaceId,
+        projectId: payload.projectId,
+        assigneeId: payload.assigneeId,
         createdByUserId: userId,
-        dueAt: new Date(deadline).toISOString(),
-        priority: 'MEDIUM',
+        dueAt: new Date(payload.deadline).toISOString(),
+        priority: payload.priority,
         color: 'blue',
       })
       setTasks(current => [toTask(saved), ...current])
+      setError('')
+      return true
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to create task')
+      return false
     }
   }
 
@@ -85,9 +166,22 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
         createdByUserId: userId,
         color: 'blue',
       })
-      setProjects(current => [...current, project].sort((left, right) => left.name.localeCompare(right.name)))
+      setProjects(current => [...current.filter(p => p.id !== project.id), project].sort((left, right) => left.name.localeCompare(right.name)))
+      setError('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to create project')
+    }
+  }
+
+  const updateProjectStatus = async (projectId: string, status: ApiProject['status']) => {
+    try {
+      const updated = await apiPut<ApiProject>(`/projects/${projectId}`, { status })
+      setProjects(current => current.map(p => (p.id === projectId ? updated : p)))
+      setError('')
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to update project status')
+      return false
     }
   }
 
@@ -96,8 +190,9 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
     if (!current) return
     const status = current.done ? 'TODO' : 'DONE'
     try {
-      await apiPatch<ApiTask>(`/tasks/${id}/status?status=${status}`)
-      setTasks(rows => rows.map(task => task.id === id ? { ...task, done: status === 'DONE' } : task))
+      const saved = await apiPatch<ApiTask>(`/tasks/${id}/status?status=${status}`)
+      setTasks(rows => rows.map(task => task.id === id ? toTask(saved) : task))
+      setError('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to update task')
     }
@@ -107,19 +202,27 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
     try {
       await apiDelete(`/tasks/${id}`)
       setTasks(rows => rows.filter(task => task.id !== id))
+      setError('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to delete task')
     }
   }
 
-  const updateTask = async (id: string, title: string, deadline: string) => {
-    if (!title.trim() || !deadline) return false
+  const updateTask = async (id: string, payload: TaskFormPayload) => {
+    if (!payload.title.trim() || !payload.deadline) return false
     try {
       const saved = await apiPut<ApiTask>(`/tasks/${id}`, {
-        title: title.trim(),
-        dueAt: new Date(deadline).toISOString(),
+        title: payload.title.trim(),
+        description: payload.description.trim(),
+        dueAt: new Date(payload.deadline).toISOString(),
+        priority: payload.priority,
+        projectId: payload.projectId,
+        clearProject: payload.projectId === null,
+        assigneeId: payload.assigneeId,
+        clearAssignee: payload.assigneeId === null,
       })
       setTasks(rows => rows.map(task => task.id === id ? toTask(saved) : task))
+      setError('')
       return true
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to update task')
@@ -127,5 +230,21 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
     }
   }
 
-  return { tasks, projects, filteredTasks, search, setSearch, completedCount, addTask, addProject, toggleTask, deleteTask, updateTask, loading, error, reload: loadData }
+  return {
+    tasks: activeTasks,
+    projects: activeProjects,
+    filteredTasks,
+    search,
+    setSearch,
+    completedCount,
+    addTask,
+    addProject,
+    updateProjectStatus,
+    toggleTask,
+    deleteTask,
+    updateTask,
+    loading,
+    error,
+    reload: loadData,
+  }
 }
