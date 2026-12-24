@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { apiGet, apiPost, type ApiFriendship } from '../api/client'
+import { apiDelete, apiGet, apiPost, type ApiFriendship } from '../api/client'
 
 export type RelationshipInfo = {
   status: 'NONE' | 'FRIEND' | 'PENDING_OUT' | 'PENDING_IN'
@@ -104,6 +104,22 @@ export function useFriends(currentUserId: string | null) {
     }
   }, [currentUserId, busyId])
 
+  const unfriend = useCallback(async (friendshipId: string) => {
+    if (!currentUserId || busyId) return false
+    setBusyId(friendshipId)
+    try {
+      await apiDelete(`/friends/${friendshipId}`)
+      setFriendships(current => current.filter(item => item.id !== friendshipId))
+      setError('')
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to remove friend')
+      return false
+    } finally {
+      setBusyId(null)
+    }
+  }, [currentUserId, busyId])
+
   const acceptedFriends = useMemo(
     () => activeFriendships.filter(item => item.status === 'ACCEPTED'),
     [activeFriendships],
@@ -122,6 +138,7 @@ export function useFriends(currentUserId: string | null) {
     sendFriendRequest,
     acceptRequest,
     declineRequest,
+    unfriend,
     busyId,
     error,
     reload,

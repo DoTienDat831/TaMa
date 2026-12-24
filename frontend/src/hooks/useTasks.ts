@@ -185,6 +185,19 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
     }
   }
 
+  const deleteProject = async (projectId: string) => {
+    try {
+      await apiDelete(`/projects/${projectId}`)
+      setProjects(current => current.filter(p => p.id !== projectId))
+      setTasks(current => current.filter(t => t.projectId !== projectId))
+      setError('')
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to delete project')
+      return false
+    }
+  }
+
   const toggleTask = async (id: string) => {
     const current = tasks.find(task => task.id === id)
     if (!current) return
@@ -240,6 +253,7 @@ export function useTasks(userId: string | null, workspaceId: string | null) {
     addTask,
     addProject,
     updateProjectStatus,
+    deleteProject,
     toggleTask,
     deleteTask,
     updateTask,

@@ -1,6 +1,7 @@
 package com.example.tama.project.service;
 
 import com.example.tama.common.exception.BadRequestException;
+import com.example.tama.common.exception.ForbiddenException;
 import com.example.tama.entity.NotificationType;
 import com.example.tama.entity.Project;
 import com.example.tama.entity.ProjectMember;
@@ -12,6 +13,7 @@ import com.example.tama.notification.service.NotificationService;
 import com.example.tama.project.dto.CreateProjectRequest;
 import com.example.tama.project.dto.ProjectMemberResponse;
 import com.example.tama.project.dto.ProjectResponse;
+import com.example.tama.project.dto.UpdateProjectRequest;
 import com.example.tama.project.repository.ProjectMemberRepository;
 import com.example.tama.project.repository.ProjectRepository;
 import com.example.tama.security.WorkspaceAccessGuard;
@@ -143,7 +145,6 @@ class ProjectServiceTest {
         project.setCreatedBy(owner);
 
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
-        when(projectMembers.existsByProjectIdAndUserIdAndStatus(projectId, currentUserId, ProjectMemberStatus.ACCEPTED)).thenReturn(true);
         when(projectMembers.existsByProjectIdAndUserId(projectId, currentUserId)).thenReturn(true);
         when(projectMembers.findByProjectIdAndUserId(projectId, targetUserId)).thenReturn(Optional.empty());
         when(users.findById(targetUserId)).thenReturn(Optional.of(target));
@@ -212,5 +213,60 @@ class ProjectServiceTest {
                 contains("Bob"),
                 eq(projectId)
         );
+    }
+
+    @Test
+    void staffCannotFinishOrDeleteProject() {
+        UUID projectId = UUID.randomUUID();
+        User creator = new User();
+        creator.setId(UUID.randomUUID());
+        User staffUser = new User();
+        staffUser.setId(currentUserId);
+
+        Project project = new Project();
+        project.setId(projectId);
+        project.setName("Design");
+        project.setCreatedBy(creator);
+
+        ProjectMember staff = new ProjectMember();
+        staff.setProject(project);
+        staff.setUser(staffUser);
+        staff.setRole("STAFF");
+        staff.setStatus(ProjectMemberStatus.ACCEPTED);
+
+        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projectMembers.existsByProjectIdAndUserIdAndStatus(projectId, currentUserId, ProjectMemberStatus.ACCEPTED)).thenReturn(true);
+        when(projectMembers.findByProjectIdAndUserId(projectId, currentUserId)).thenReturn(Optional.of(staff));
+
+        assertThatThrownBy(() -> service.update(projectId, new UpdateProjectRequest(null, null, null, ProjectStatus.COMPLETED)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.delete(projectId))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    void staffCanLeaveProject() {
+        UUID projectId = UUID.randomUUID();
+        User creator = new User();
+        creator.setId(UUID.randomUUID());
+        User staffUser = new User();
+        staffUser.setId(currentUserId);
+
+        Project project = new Project();
+        project.setId(projectId);
+        project.setCreatedBy(creator);
+
+        ProjectMember staff = new ProjectMember();
+        staff.setProject(project);
+        staff.setUser(staffUser);
+        staff.setRole("STAFF");
+        staff.setStatus(ProjectMemberStatus.ACCEPTED);
+
+        when(projects.findById(projectId)).thenReturn(Optional.of(project));
+        when(projectMembers.findByProjectIdAndUserId(projectId, currentUserId)).thenReturn(Optional.of(staff));
+
+        service.leaveProject(projectId);
+
+        verify(projectMembers).delete(staff);
     }
 }

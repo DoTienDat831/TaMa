@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Check, Search, Send, UserPlus, Users } from 'lucide-react'
-import { apiGet, type ApiProjectGroupChat } from '../api/client'
+import { Check, Search, Send, UserMinus, UserPlus, Users } from 'lucide-react'
+import { apiGet, type ApiProjectGroupChat, type ApiUserSummary } from '../api/client'
 import type { useFriends } from '../hooks/useFriends'
 import type { useMessages } from '../hooks/useMessages'
 import ProjectGroupChatTab from '../components/ProjectGroupChatTab'
 import UserAvatar from '../components/UserAvatar'
+import ConfirmDialog from '../components/ConfirmDialog'
 import '../styles/messages.css'
 
 type Props = {
@@ -28,11 +29,12 @@ export default function MessagesPage({ currentUserId, messaging, friendsState }:
     sendMessage,
   } = messaging
 
-  const { getRelationship, sendFriendRequest, acceptRequest, busyId } = friendsState
+  const { acceptedFriends, getRelationship, sendFriendRequest, acceptRequest, unfriend, busyId } = friendsState
 
   const [draft, setDraft] = useState('')
   const [groupChats, setGroupChats] = useState<ApiProjectGroupChat[]>([])
   const [selectedGroup, setSelectedGroup] = useState<ApiProjectGroupChat | null>(null)
+  const [unfriending, setUnfriending] = useState<{ friendshipId: string; peer: ApiUserSummary } | null>(null)
   const threadEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -148,8 +150,17 @@ export default function MessagesPage({ currentUserId, messaging, friendsState }:
                       {rel.status === 'PENDING_OUT' && (
                         <span className="friend-chip-label">Pending</span>
                       )}
-                      {rel.status === 'FRIEND' && (
-                        <span className="friend-chip-label is-friend">Friend</span>
+                      {rel.status === 'FRIEND' && rel.friendshipId && (
+                        <button
+                          type="button"
+                          className="friend-chip-btn is-danger"
+                          title="Remove friend"
+                          disabled={busyId === rel.friendshipId}
+                          onClick={() => setUnfriending({ friendshipId: rel.friendshipId!, peer: person })}
+                        >
+                          <UserMinus size={12} />
+                          <span>Unfriend</span>
+                        </button>
                       )}
                     </div>
                   )
@@ -208,6 +219,40 @@ export default function MessagesPage({ currentUserId, messaging, friendsState }:
                     </div>
                   </button>
                 ))}
+
+                {acceptedFriends.length > 0 && (
+                  <>
+                    <div className="messages-list-label">FRIENDS ({acceptedFriends.length})</div>
+                    {acceptedFriends.map(item => (
+                      <div
+                        key={item.id}
+                        className={`conversation-item ${!selectedGroup && selectedPeer?.id === item.peer.id ? 'active' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          className="conversation-main"
+                          onClick={() => { setSelectedGroup(null); selectPeer(item.peer) }}
+                        >
+                          <UserAvatar fullName={item.peer.fullName} avatarUrl={item.peer.avatarUrl} className="chat-avatar" />
+                          <div className="conversation-copy">
+                            <strong>{item.peer.fullName}</strong>
+                            <span>{item.peer.email}</span>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className="friend-icon-remove"
+                          title={`Unfriend ${item.peer.fullName}`}
+                          aria-label={`Unfriend ${item.peer.fullName}`}
+                          disabled={busyId === item.id}
+                          onClick={() => setUnfriending({ friendshipId: item.id, peer: item.peer })}
+                        >
+                          <UserMinus size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </>
+                )}
               </>
             )}
           </div>
@@ -220,6 +265,7 @@ export default function MessagesPage({ currentUserId, messaging, friendsState }:
               projectName={selectedGroup.projectName}
               memberCount={selectedGroup.memberCount}
               currentUserId={currentUserId}
+              embedded
             />
           ) : selectedPeer ? (
             <>
@@ -254,8 +300,19 @@ export default function MessagesPage({ currentUserId, messaging, friendsState }:
                 {selectedRel?.status === 'PENDING_OUT' && (
                   <span className="friend-chip-label">Request sent</span>
                 )}
-                {selectedRel?.status === 'FRIEND' && (
-                  <span className="friend-chip-label is-friend">Friends</span>
+                {selectedRel?.status === 'FRIEND' && selectedRel.friendshipId && (
+                  <div className="thread-friend-actions">
+                    <span className="friend-chip-label is-friend">Friends</span>
+                    <button
+                      type="button"
+                      className="friend-chip-btn is-danger"
+                      disabled={busyId === selectedRel.friendshipId}
+                      onClick={() => setUnfriending({ friendshipId: selectedRel.friendshipId!, peer: selectedPeer })}
+                    >
+                      <UserMinus size={12} />
+                      <span>Unfriend</span>
+                    </button>
+                  </div>
                 )}
               </header>
 
@@ -309,6 +366,19 @@ export default function MessagesPage({ currentUserId, messaging, friendsState }:
           )}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(unfriending)}
+        title="Remove friend?"
+        message={unfriending ? `Remove ${unfriending.peer.fullName} from your friends list?` : ''}
+        confirmLabel="Unfriend"
+        tone="danger"
+        onCancel={() => setUnfriending(null)}
+        onConfirm={async () => {
+          if (unfriending) await unfriend(unfriending.friendshipId)
+          setUnfriending(null)
+        }}
+      />
     </section>
   )
 }

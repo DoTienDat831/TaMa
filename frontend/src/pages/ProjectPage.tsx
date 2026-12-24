@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, FileText, LayoutList, MessageSquare, Plus, RotateCcw, Search, UserPlus, X } from 'lucide-react'
+import { CheckCircle2, FileText, LayoutList, LogOut, MessageSquare, Plus, RotateCcw, Search, Trash2, UserPlus, X } from 'lucide-react'
 import { apiGet, type ApiFriendship, type ApiProject, type ApiProjectMember, type ApiUser, type ApiUserSummary } from '../api/client'
 import type { Task, TaskFormPayload } from '../hooks/useTasks'
 import TaskList from '../components/TaskList'
@@ -9,7 +9,7 @@ import ProjectDocumentsTab from '../components/ProjectDocumentsTab'
 import ProjectGroupChatTab from '../components/ProjectGroupChatTab'
 import UserAvatar from '../components/UserAvatar'
 import { useProjectPage } from '../hooks/useProjectPage'
-import { useProjectMembers } from '../hooks/useProjectMembers'
+import { useProjectMembers, type ProjectRole } from '../hooks/useProjectMembers'
 import '../styles/tasks.css'
 import '../styles/project.css'
 
@@ -29,6 +29,8 @@ type Props = {
   onAddTask: (defaultProjectId: string, defaultAssigneeId?: string | null) => void
   onFinishProject: (projectId: string) => boolean | Promise<boolean>
   onReopenProject: (projectId: string) => boolean | Promise<boolean>
+  onDeleteProject: (projectId: string) => boolean | Promise<boolean>
+  onLeaveProject: () => void | Promise<void>
 }
 
 export default function ProjectPage({
@@ -45,16 +47,29 @@ export default function ProjectPage({
   onAddTask,
   onFinishProject,
   onReopenProject,
+  onDeleteProject,
+  onLeaveProject,
 }: Props) {
   const projectTasks = useProjectPage(project.id, tasks, search)
-  const { members, addMember, removeMember, busyId, error: memberError } = useProjectMembers(project.id)
+  const {
+    members,
+    addMember,
+    updateMemberRole,
+    removeMember,
+    leaveProject,
+    busyId,
+    error: memberError,
+  } = useProjectMembers(project.id)
 
   const [activeTab, setActiveTab] = useState<ProjectTab>('TASKS')
   const [assigneeFilter, setAssigneeFilter] = useState<string>('ALL')
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [showAddMember, setShowAddMember] = useState(false)
+  const [inviteRole, setInviteRole] = useState<ProjectRole>('STAFF')
   const [confirmFinish, setConfirmFinish] = useState(false)
   const [confirmReopen, setConfirmReopen] = useState(false)
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState(false)
+  const [confirmLeave, setConfirmLeave] = useState(false)
   const [removingMember, setRemovingMember] = useState<ApiProjectMember | null>(null)
   const [memberSearch, setMemberSearch] = useState('')
   const [searchResults, setSearchResults] = useState<ApiUserSummary[]>([])
@@ -102,6 +117,10 @@ export default function ProjectPage({
   const unassignedCount = projectTasks.filter(t => !t.assigneeId).length
   const isFinished = project.status === 'COMPLETED'
 
+  const isProjectCreator = Boolean(currentUser && project.createdByUserId === currentUser.id)
+  const myMemberRecord = members.find(m => m.userId === currentUser?.id)
+  const isOwner = isProjectCreator || myMemberRecord?.role === 'OWNER'
+
   const friendCandidates = useMemo(
     () => friends.map(f => f.peer).filter(peer => !memberById.has(peer.id)),
     [friends, memberById],
@@ -110,7 +129,7 @@ export default function ProjectPage({
   const activeSearchResults = memberSearch.trim() ? searchResults : []
 
   const handleAddMember = async (userId: string) => {
-    await addMember(userId)
+    await addMember(userId, inviteRole)
   }
 
   return (
@@ -130,33 +149,61 @@ export default function ProjectPage({
         </div>
 
         <div className="project-header-actions">
-          {isFinished ? (
+          {!isProjectCreator && (
             <button
               type="button"
-              className="calendar-switch project-member-btn"
-              onClick={() => setConfirmReopen(true)}
+              className="calendar-switch project-danger-btn"
+              onClick={() => setConfirmLeave(true)}
             >
-              <RotateCcw size={14} />
-              <span>Reopen project</span>
+              <LogOut size={14} />
+              <span>Leave project</span>
             </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="calendar-switch project-finish-btn"
-                onClick={() => setConfirmFinish(true)}
-              >
-                <CheckCircle2 size={14} />
-                <span>Finish project</span>
-              </button>
+          )}
+
+          {isOwner && (
+            <button
+              type="button"
+              className="calendar-switch project-danger-btn"
+              onClick={() => setConfirmDeleteProject(true)}
+            >
+              <Trash2 size={14} />
+              <span>Delete project</span>
+            </button>
+          )}
+
+          {isFinished ? (
+            isOwner && (
               <button
                 type="button"
                 className="calendar-switch project-member-btn"
-                onClick={() => { setMemberSearch(''); setShowAddMember(true) }}
+                onClick={() => setConfirmReopen(true)}
               >
-                <UserPlus size={14} />
-                <span>Add member</span>
+                <RotateCcw size={14} />
+                <span>Reopen project</span>
               </button>
+            )
+          ) : (
+            <>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="calendar-switch project-finish-btn"
+                  onClick={() => setConfirmFinish(true)}
+                >
+                  <CheckCircle2 size={14} />
+                  <span>Finish project</span>
+                </button>
+              )}
+              {isOwner && (
+                <button
+                  type="button"
+                  className="calendar-switch project-member-btn"
+                  onClick={() => { setMemberSearch(''); setInviteRole('STAFF'); setShowAddMember(true) }}
+                >
+                  <UserPlus size={14} />
+                  <span>Add member</span>
+                </button>
+              )}
               <button
                 className="primary-button"
                 onClick={() => onAddTask(project.id, assigneeFilter !== 'ALL' && assigneeFilter !== 'UNASSIGNED' ? assigneeFilter : null)}
@@ -239,18 +286,20 @@ export default function ProjectPage({
       ) : (
         <>
           <section className="panel project-members-panel">
-        <div className="panel-heading">
-          <div>
-            <h2>Team &amp; Assignments</h2>
-          </div>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => { setMemberSearch(''); setShowAddMember(true) }}
-          >
-            + Add member
-          </button>
-        </div>
+            <div className="panel-heading">
+              <div>
+                <h2>Team &amp; Assignments</h2>
+              </div>
+              {isOwner && !isFinished && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => { setMemberSearch(''); setInviteRole('STAFF'); setShowAddMember(true) }}
+                >
+                  + Add member
+                </button>
+              )}
+            </div>
 
         <div className="member-chips">
           <button
@@ -273,8 +322,10 @@ export default function ProjectPage({
 
           {members.map(member => {
             const isPending = member.status === 'PENDING'
+            const isCreatorRow = member.userId === project.createdByUserId
             const assignedCount = projectTasks.filter(t => t.assigneeId === member.userId).length
             const isSelected = assigneeFilter === member.userId
+            const isMemberOwner = member.role === 'OWNER'
             return (
               <div
                 key={member.userId}
@@ -290,13 +341,31 @@ export default function ProjectPage({
                   <UserAvatar fullName={member.fullName} avatarUrl={member.avatarUrl} className="member-chip-avatar" />
                   <span className="member-chip-name">
                     <strong>{member.fullName}</strong>
-                    {member.role === 'OWNER' && <em className="member-role-tag">Owner</em>}
-                    {isPending && <em className="member-pending-tag">Invited</em>}
+                    {isPending ? (
+                      <em className="member-pending-tag">Invited · {isMemberOwner ? 'Owner' : 'Staff'}</em>
+                    ) : (
+                      <em className={`member-role-tag ${isMemberOwner ? '' : 'is-staff'}`}>
+                        {isMemberOwner ? 'Owner' : 'Staff'}
+                      </em>
+                    )}
                   </span>
                   {!isPending && <span className="member-task-count">{assignedCount}</span>}
                 </button>
 
-                {!isPending && (
+                {isOwner && !isCreatorRow && !isPending && !isFinished && (
+                  <select
+                    className="member-role-select"
+                    aria-label={`Change role for ${member.fullName}`}
+                    value={isMemberOwner ? 'OWNER' : 'STAFF'}
+                    disabled={busyId === member.userId}
+                    onChange={event => void updateMemberRole(member.userId, event.target.value as ProjectRole)}
+                  >
+                    <option value="STAFF">Staff</option>
+                    <option value="OWNER">Owner</option>
+                  </select>
+                )}
+
+                {!isPending && !isFinished && (
                   <button
                     type="button"
                     className="member-chip-assign"
@@ -308,7 +377,7 @@ export default function ProjectPage({
                   </button>
                 )}
 
-                {member.role !== 'OWNER' && (
+                {isOwner && !isCreatorRow && (
                   <button
                     type="button"
                     className="member-chip-remove"
@@ -366,7 +435,19 @@ export default function ProjectPage({
         <div className="modal-backdrop" onClick={() => setShowAddMember(false)}>
           <div className="add-modal add-member-modal" onClick={event => event.stopPropagation()}>
             <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setShowAddMember(false)}>×</button>
-            <h2>Add member to {project.name}</h2>
+            <h2>Invite member to {project.name}</h2>
+
+            <div className="invite-role-row">
+              <label htmlFor="invite-role-select">Role</label>
+              <select
+                id="invite-role-select"
+                value={inviteRole}
+                onChange={event => setInviteRole(event.target.value as ProjectRole)}
+              >
+                <option value="STAFF">Staff (can work on tasks &amp; docs, cannot finish/delete project)</option>
+                <option value="OWNER">Owner (full permissions including finish &amp; delete project)</option>
+              </select>
+            </div>
 
             <div className="member-search-box">
               <Search size={14} aria-hidden="true" />
@@ -472,6 +553,33 @@ export default function ProjectPage({
         onConfirm={async () => {
           setConfirmReopen(false)
           await onReopenProject(project.id)
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteProject}
+        title={`Delete “${project.name}”?`}
+        message="This project will be archived and removed from your active and finished project lists."
+        confirmLabel="Delete project"
+        tone="danger"
+        onCancel={() => setConfirmDeleteProject(false)}
+        onConfirm={async () => {
+          setConfirmDeleteProject(false)
+          await onDeleteProject(project.id)
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmLeave}
+        title={`Leave “${project.name}”?`}
+        message="You will no longer see this project, its tasks, documents, or group chat."
+        confirmLabel="Leave project"
+        tone="danger"
+        onCancel={() => setConfirmLeave(false)}
+        onConfirm={async () => {
+          setConfirmLeave(false)
+          const ok = await leaveProject()
+          if (ok) await onLeaveProject()
         }}
       />
 

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { apiDelete, apiGet, apiPost, type ApiProjectMember } from '../api/client'
+import { apiDelete, apiGet, apiPatch, apiPost, type ApiProjectMember } from '../api/client'
+
+export type ProjectRole = 'OWNER' | 'STAFF'
 
 export function useProjectMembers(projectId: string | null) {
   const [members, setMembers] = useState<ApiProjectMember[]>([])
@@ -33,16 +35,32 @@ export function useProjectMembers(projectId: string | null) {
     return () => { active = false }
   }, [projectId])
 
-  const addMember = useCallback(async (userId: string) => {
+  const addMember = useCallback(async (userId: string, role: ProjectRole = 'STAFF') => {
     if (!projectId || busyId) return false
     setBusyId(userId)
     try {
-      const added = await apiPost<ApiProjectMember>(`/projects/${projectId}/members`, { userId })
+      const added = await apiPost<ApiProjectMember>(`/projects/${projectId}/members`, { userId, role })
       setMembers(current => [...current.filter(m => m.userId !== added.userId), added])
       setError('')
       return true
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to add member')
+      return false
+    } finally {
+      setBusyId(null)
+    }
+  }, [projectId, busyId])
+
+  const updateMemberRole = useCallback(async (userId: string, role: ProjectRole) => {
+    if (!projectId || busyId) return false
+    setBusyId(userId)
+    try {
+      const updated = await apiPatch<ApiProjectMember>(`/projects/${projectId}/members/${userId}/role`, { role })
+      setMembers(current => current.map(m => (m.userId === userId ? updated : m)))
+      setError('')
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to update role')
       return false
     } finally {
       setBusyId(null)
@@ -65,6 +83,21 @@ export function useProjectMembers(projectId: string | null) {
     }
   }, [projectId, busyId])
 
+  const leaveProject = useCallback(async () => {
+    if (!projectId || busyId) return false
+    setBusyId('leave')
+    try {
+      await apiPost<void>(`/projects/${projectId}/leave`, {})
+      setError('')
+      return true
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to leave project')
+      return false
+    } finally {
+      setBusyId(null)
+    }
+  }, [projectId, busyId])
+
   const activeMembers = useMemo(
     () => (projectId ? members : []),
     [projectId, members],
@@ -73,7 +106,9 @@ export function useProjectMembers(projectId: string | null) {
   return {
     members: activeMembers,
     addMember,
+    updateMemberRole,
     removeMember,
+    leaveProject,
     busyId,
     error,
     reload,

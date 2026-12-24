@@ -293,6 +293,50 @@
   background: #ddf4e8;
 }
 
+.project-danger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c83e3e;
+  background: #fff7f7;
+  border-color: #f2d2d2;
+}
+
+.project-danger-btn:hover {
+  background: #ffecec;
+  border-color: #e9b4b4;
+}
+
+.member-role-tag.is-staff {
+  color: #5b6d82;
+  background: #eef2f7;
+}
+
+.member-role-select {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #dbe4ee;
+  border-radius: 6px;
+  background: #fff;
+  color: #394e67;
+  font-size: 11px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.invite-role-row {
+  margin-bottom: 4px;
+}
+
+.invite-role-row select {
+  margin-bottom: 6px;
+}
+
 .finished-status-pill {
   display: inline-flex;
   align-items: center;
@@ -797,6 +841,14 @@
   height: 540px;
 }
 
+.project-group-chat.is-embedded {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #fff;
+}
+
 .group-chat-badge {
   width: 36px;
   height: 36px;
@@ -870,4 +922,44 @@
   background: #f1f5f9;
   color: #1c3049;
   border-bottom-left-radius: 4px;
+}
+
+.project-danger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 13px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c83e3e;
+  background: #fff7f7;
+  border-color: #f2d2d2;
+}
+
+.project-danger-btn:hover {
+  background: #ffecec;
+  border-color: #e9b4b4;
+}
+
+.member-role-tag.is-staff {
+  background: #f0f4f8;
+  color: #5b6d82;
+}
+
+.member-role-select {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #d9e3ef;
+  border-radius: 6px;
+  background: #fff;
+  color: #354a63;
+  font-size: 11px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.invite-role-picker {
+  margin-top: 4px;
 }

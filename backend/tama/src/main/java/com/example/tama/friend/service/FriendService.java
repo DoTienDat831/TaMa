@@ -132,6 +132,19 @@ public class FriendService {
         return toResponse(saved, currentUserId);
     }
 
+    @Transactional
+    public void unfriend(UUID friendshipId) {
+        UUID currentUserId = SecurityUtils.currentUserId();
+        Friendship friendship = friendships.findById(friendshipId)
+                .orElseThrow(() -> new ResourceNotFoundException("Friendship", friendshipId));
+        boolean isParticipant = friendship.getRequester().getId().equals(currentUserId)
+                || friendship.getAddressee().getId().equals(currentUserId);
+        if (!isParticipant) {
+            throw new ForbiddenException("You do not have permission to remove this friendship");
+        }
+        friendships.delete(friendship);
+    }
+
     private void notifyFriendRequest(User addressee, User requester, UUID friendshipId) {
         notificationService.notify(
                 addressee,

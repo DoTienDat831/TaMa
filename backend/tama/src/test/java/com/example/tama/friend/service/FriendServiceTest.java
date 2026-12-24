@@ -156,4 +156,25 @@ class FriendServiceTest {
         assertThatThrownBy(() -> service.accept(friendshipId))
                 .isInstanceOf(ForbiddenException.class);
     }
+
+    @Test
+    void unfriendDeletesFriendshipForParticipant() {
+        UUID friendshipId = UUID.randomUUID();
+        User requester = new User();
+        requester.setId(currentUserId);
+        User addressee = new User();
+        addressee.setId(UUID.randomUUID());
+
+        Friendship accepted = new Friendship();
+        accepted.setId(friendshipId);
+        accepted.setRequester(requester);
+        accepted.setAddressee(addressee);
+        accepted.setStatus(FriendshipStatus.ACCEPTED);
+
+        when(friendships.findById(friendshipId)).thenReturn(Optional.of(accepted));
+
+        service.unfriend(friendshipId);
+
+        verify(friendships).delete(accepted);
+    }
 }

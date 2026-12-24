@@ -9,6 +9,7 @@ type Props = {
   projectName: string
   memberCount: number
   currentUserId: string
+  embedded?: boolean
 }
 
 export default function ProjectGroupChatTab({
@@ -16,6 +17,7 @@ export default function ProjectGroupChatTab({
   projectName,
   memberCount,
   currentUserId,
+  embedded = false,
 }: Props) {
   const [messages, setMessages] = useState<ApiProjectMessage[]>([])
   const [draft, setDraft] = useState('')
@@ -74,7 +76,7 @@ export default function ProjectGroupChatTab({
   }
 
   return (
-    <section className="panel project-group-chat">
+    <section className={embedded ? 'project-group-chat is-embedded' : 'panel project-group-chat'}>
       <header className="thread-header">
         <div className="group-chat-badge" aria-hidden="true">
           <Users size={16} />

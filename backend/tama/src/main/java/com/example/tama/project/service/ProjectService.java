@@ -29,11 +29,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class ProjectService {
+    private static final String ROLE_OWNER = "OWNER";
+    private static final String ROLE_STAFF = "STAFF";
+
     private final ProjectRepository projects;
     private final ProjectMemberRepository projectMembers;
     private final WorkspaceRepository workspaces;
@@ -116,8 +120,12 @@ public class ProjectService {
 
     @Transactional
     public ProjectResponse update(UUID id, UpdateProjectRequest request) {
+        UUID currentUserId = SecurityUtils.currentUserId();
         Project project = getProject(id);
-        requireProjectAccess(project, SecurityUtils.currentUserId());
+        requireProjectAccess(project, currentUserId);
+        if (request.status() != null) {
+            requireProjectOwner(project, currentUserId, "Only project owners can change project status");
+        }
         if (request.name() != null) {
             requireText(request.name(), "Project name cannot be blank");
             project.setName(request.name().trim());
@@ -133,8 +141,9 @@ public class ProjectService {
 
     @Transactional
     public void delete(UUID id) {
+        UUID currentUserId = SecurityUtils.currentUserId();
         Project project = getProject(id);
-        accessGuard.requireMember(project.getWorkspace().getId(), SecurityUtils.currentUserId());
+        requireProjectOwner(project, currentUserId, "Only project owners can delete this project");
         project.setStatus(ProjectStatus.ARCHIVED);
         project.setArchivedAt(Instant.now());
         projects.save(project);
@@ -158,7 +167,7 @@ public class ProjectService {
             User owner = project.getCreatedBy();
             responses.addFirst(new ProjectMemberResponse(
                     owner.getId(), project.getId(), owner.getId(), owner.getEmail(), owner.getFullName(),
-                    owner.getAvatarUrl(), "OWNER", ProjectMemberStatus.ACCEPTED, project.getCreatedAt()
+                    owner.getAvatarUrl(), ROLE_OWNER, ProjectMemberStatus.ACCEPTED, project.getCreatedAt()
             ));
         }
         return responses;
@@ -166,9 +175,14 @@ public class ProjectService {
 
     @Transactional
     public ProjectMemberResponse addMember(UUID projectId, UUID userId) {
+        return addMember(projectId, userId, ROLE_STAFF);
+    }
+
+    @Transactional
+    public ProjectMemberResponse addMember(UUID projectId, UUID userId, String requestedRole) {
         UUID currentUserId = SecurityUtils.currentUserId();
         Project project = getProject(projectId);
-        requireProjectAccess(project, currentUserId);
+        requireProjectOwner(project, currentUserId, "Only project owners can invite members");
 
         if (userId == null) {
             throw new BadRequestException("User id is required");
@@ -176,6 +190,8 @@ public class ProjectService {
         if (project.getCreatedBy().getId().equals(userId) || currentUserId.equals(userId)) {
             throw new BadRequestException("User is already a member of this project");
         }
+        String role = normalizeRole(requestedRole);
+
         User target = users.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         User actor = users.findById(currentUserId)
@@ -191,21 +207,50 @@ public class ProjectService {
             if (existing.getStatus() == ProjectMemberStatus.PENDING) {
                 throw new BadRequestException("Invitation has already been sent to this user");
             }
+            existing.setRole(role);
             existing.setStatus(ProjectMemberStatus.PENDING);
             ProjectMember resent = projectMembers.save(existing);
-            notifyProjectInvite(target, actor, project, resent.getId());
+            notifyProjectInvite(target, actor, project, resent.getId(), role);
             return toMemberResponse(resent);
         }
 
         ProjectMember member = new ProjectMember();
         member.setProject(project);
         member.setUser(target);
-        member.setRole("MEMBER");
+        member.setRole(role);
         member.setStatus(ProjectMemberStatus.PENDING);
         ProjectMember saved = projectMembers.save(member);
 
-        notifyProjectInvite(target, actor, project, saved.getId());
+        notifyProjectInvite(target, actor, project, saved.getId(), role);
         return toMemberResponse(saved);
+    }
+
+    @Transactional
+    public ProjectMemberResponse updateMemberRole(UUID projectId, UUID userId, String requestedRole) {
+        UUID currentUserId = SecurityUtils.currentUserId();
+        Project project = getProject(projectId);
+        requireProjectOwner(project, currentUserId, "Only project owners can change member roles");
+
+        if (project.getCreatedBy().getId().equals(userId)) {
+            throw new BadRequestException("Project creator must remain an Owner");
+        }
+        String role = normalizeRole(requestedRole);
+        ProjectMember member = projectMembers.findByProjectIdAndUserId(projectId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project member", userId));
+        member.setRole(role);
+        return toMemberResponse(projectMembers.save(member));
+    }
+
+    @Transactional
+    public void leaveProject(UUID projectId) {
+        UUID currentUserId = SecurityUtils.currentUserId();
+        Project project = getProject(projectId);
+        if (project.getCreatedBy().getId().equals(currentUserId)) {
+            throw new BadRequestException("Project creator cannot leave this project. Delete it instead.");
+        }
+        ProjectMember member = projectMembers.findByProjectIdAndUserId(projectId, currentUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("Project member", currentUserId));
+        projectMembers.delete(member);
     }
 
     @Transactional(readOnly = true)
@@ -270,22 +315,23 @@ public class ProjectService {
     public void removeMember(UUID projectId, UUID userId) {
         UUID currentUserId = SecurityUtils.currentUserId();
         Project project = getProject(projectId);
-        requireProjectAccess(project, currentUserId);
+        requireProjectOwner(project, currentUserId, "Only project owners can remove members");
         if (project.getCreatedBy().getId().equals(userId)) {
-            throw new BadRequestException("Project owner cannot be removed");
+            throw new BadRequestException("Project creator cannot be removed");
         }
         ProjectMember member = projectMembers.findByProjectIdAndUserId(projectId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project member", userId));
         projectMembers.delete(member);
     }
 
-    private void notifyProjectInvite(User target, User actor, Project project, UUID inviteId) {
+    private void notifyProjectInvite(User target, User actor, Project project, UUID inviteId, String role) {
+        String roleLabel = ROLE_OWNER.equals(role) ? "Owner" : "Staff";
         notificationService.notify(
                 target,
                 actor,
                 NotificationType.PROJECT_INVITE,
                 "Invitation to join " + project.getName(),
-                actor.getFullName() + " invited you to join the project \"" + project.getName() + "\".",
+                actor.getFullName() + " invited you to join \"" + project.getName() + "\" as " + roleLabel + ".",
                 inviteId
         );
     }
@@ -295,9 +341,25 @@ public class ProjectService {
             ProjectMember ownerMember = new ProjectMember();
             ownerMember.setProject(project);
             ownerMember.setUser(owner);
-            ownerMember.setRole("OWNER");
+            ownerMember.setRole(ROLE_OWNER);
             ownerMember.setStatus(ProjectMemberStatus.ACCEPTED);
             projectMembers.save(ownerMember);
+        }
+    }
+
+    private boolean isProjectOwner(Project project, UUID userId) {
+        if (project.getCreatedBy() != null && project.getCreatedBy().getId().equals(userId)) {
+            return true;
+        }
+        return projectMembers.findByProjectIdAndUserId(project.getId(), userId)
+                .filter(m -> m.getStatus() == ProjectMemberStatus.ACCEPTED)
+                .map(m -> ROLE_OWNER.equalsIgnoreCase(m.getRole()))
+                .orElse(false);
+    }
+
+    private void requireProjectOwner(Project project, UUID userId, String message) {
+        if (!isProjectOwner(project, userId)) {
+            throw new ForbiddenException(message);
         }
     }
 
@@ -316,6 +378,14 @@ public class ProjectService {
         return projects.findById(id)
                 .filter(project -> project.getArchivedAt() == null)
                 .orElseThrow(() -> new ResourceNotFoundException("Project", id));
+    }
+
+    private static String normalizeRole(String raw) {
+        if (raw == null || raw.isBlank()) return ROLE_STAFF;
+        String upper = raw.trim().toUpperCase(Locale.ROOT);
+        if (ROLE_OWNER.equals(upper)) return ROLE_OWNER;
+        if (ROLE_STAFF.equals(upper) || "MEMBER".equals(upper)) return ROLE_STAFF;
+        throw new BadRequestException("Role must be OWNER or STAFF");
     }
 
     private static void requireText(String value, String message) {
@@ -339,6 +409,7 @@ public class ProjectService {
 
     private static ProjectMemberResponse toMemberResponse(ProjectMember m) {
         User u = m.getUser();
+        String displayRole = ROLE_OWNER.equalsIgnoreCase(m.getRole()) ? ROLE_OWNER : ROLE_STAFF;
         return new ProjectMemberResponse(
                 m.getId(),
                 m.getProject().getId(),
@@ -346,7 +417,7 @@ public class ProjectService {
                 u.getEmail(),
                 u.getFullName(),
                 u.getAvatarUrl(),
-                m.getRole(),
+                displayRole,
                 m.getStatus(),
                 m.getJoinedAt()
         );

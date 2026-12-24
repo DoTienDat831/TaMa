@@ -117,6 +117,17 @@ export default function App() {
     return ok
   }
 
+  const handleDeleteProject = async (projectId: string) => {
+    const ok = await taskState.deleteProject(projectId)
+    if (ok) setActive({ kind: 'page', page: 'Projects' })
+    return ok
+  }
+
+  const handleLeaveProject = async () => {
+    await taskState.reload()
+    setActive({ kind: 'page', page: 'Projects' })
+  }
+
   const page = active.kind === 'page' && active.page === 'Dashboard'
     ? (
       <DashboardPage
@@ -202,6 +213,8 @@ export default function App() {
                 onAddTask={(projectId, assigneeId) => openAddTask(projectId, assigneeId ?? null)}
                 onFinishProject={handleFinishProject}
                 onReopenProject={handleReopenProject}
+                onDeleteProject={handleDeleteProject}
+                onLeaveProject={handleLeaveProject}
               />
             )
             : (

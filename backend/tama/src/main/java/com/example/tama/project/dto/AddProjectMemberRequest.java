@@ -6,5 +6,6 @@ import java.util.UUID;
 
 public record AddProjectMemberRequest(
         @NotNull(message = "User id is required")
-        UUID userId
+        UUID userId,
+        String role
 ) { }

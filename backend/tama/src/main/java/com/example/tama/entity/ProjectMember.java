@@ -45,7 +45,7 @@ public class ProjectMember {
     private User user;
 
     @Column(nullable = false, length = 20)
-    private String role = "MEMBER";
+    private String role = "STAFF";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'ACCEPTED'")

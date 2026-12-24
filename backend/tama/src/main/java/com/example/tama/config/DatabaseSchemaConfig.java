@@ -24,6 +24,11 @@ public class DatabaseSchemaConfig {
             } catch (Exception ex) {
                 log.debug("Skipped altering users.avatar_url column: {}", ex.getMessage());
             }
+            try {
+                jdbcTemplate.execute("UPDATE project_members SET role = 'STAFF' WHERE role = 'MEMBER'");
+            } catch (Exception ex) {
+                log.debug("Skipped migrating project_members roles: {}", ex.getMessage());
+            }
         };
     }
 }
