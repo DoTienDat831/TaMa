@@ -109,10 +109,48 @@ jobs:
       - name: Validate Terraform configuration
         run: terraform validate
 
+  db-backup-restore:
+    name: Database Backup & Restore Verification (pg_dump + psql)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: tama_test
+          POSTGRES_USER: tama_user
+          POSTGRES_PASSWORD: tama_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 16 client tools (pg_dump & psql)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Run automated Backup -> Drop -> Restore verification
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: tama_test
+          DB_USER: tama_user
+          DB_PASSWORD: tama_test_password
+        run: |
+          chmod +x scripts/db/verify-backup-restore.sh
+          bash scripts/db/verify-backup-restore.sh
+
   docker-build:
     name: Verify Docker Images (Backend & Frontend)
     runs-on: ubuntu-latest
-    needs: [backend-test, frontend-check, terraform-validate]
+    needs: [backend-test, frontend-check, terraform-validate, db-backup-restore]
 
     steps:
       - name: Checkout repository

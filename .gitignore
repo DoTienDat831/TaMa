@@ -17,3 +17,7 @@ override.tf.json
 *_override.tf.json
 .terraformrc
 terraform.rc
+
+# Local database backups (contain sensitive data)
+backups/*.sql
+backups/*.dump
