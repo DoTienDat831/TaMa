@@ -13,8 +13,22 @@ concurrency:
 
 jobs:
   backend-test:
-    name: Backend Unit Tests (Java 21 + Maven)
+    name: Backend Unit & Context Tests (Java 21 + Postgres 16)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: tama_test
+          POSTGRES_USER: tama_user
+          POSTGRES_PASSWORD: tama_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend/tama
@@ -34,7 +48,13 @@ jobs:
       - name: Grant execute permission for Maven Wrapper
         run: chmod +x mvnw
 
-      - name: Run 29 JUnit 5 & Mockito unit tests
+      - name: Run JUnit 5, Mockito & Spring Boot Context tests
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/tama_test
+          DB_USERNAME: tama_user
+          DB_PASSWORD: tama_test_password
+          JWT_SECRET: tama-ci-jwt-secret-at-least-32-characters-long
+          APP_CORS_ORIGIN: http://localhost:3000
         run: ./mvnw -B test
 
   frontend-check:
