@@ -1,0 +1,14 @@
+# Sao chép file này thành terraform.tfvars và điền giá trị thực (KHÔNG commit terraform.tfvars lên Git).
+# Khuyến nghị đặt RAILWAY_TOKEN và VERCEL_API_TOKEN bằng biến môi trường shell thay vì ghi vào file.
+
+project_name              = "tama-production"
+github_repo               = "DoTienDat831/TaMa"
+github_branch             = "main"
+railway_backend_subdomain = "tama-backend-production"
+vercel_project_name       = "tama-frontend"
+
+postgres_db       = "tama_db"
+postgres_user     = "tama_user"
+postgres_password = "replace-with-strong-postgres-password"
+jwt_secret        = "replace-with-random-secret-at-least-32-characters"
+app_cors_origin   = "https://tama-frontend.vercel.app"

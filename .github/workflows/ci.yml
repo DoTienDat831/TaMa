@@ -84,10 +84,35 @@ jobs:
       - name: Type-check and build production bundle
         run: npm run build
 
+  terraform-validate:
+    name: Terraform IaC Format & Validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Check HCL formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize Terraform providers
+        run: terraform init -backend=false
+
+      - name: Validate Terraform configuration
+        run: terraform validate
+
   docker-build:
     name: Verify Docker Images (Backend & Frontend)
     runs-on: ubuntu-latest
-    needs: [backend-test, frontend-check]
+    needs: [backend-test, frontend-check, terraform-validate]
 
     steps:
       - name: Checkout repository
